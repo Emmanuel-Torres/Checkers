@@ -1,7 +1,5 @@
 import { FC } from 'react';
 import { Link } from 'react-router';
-import '@fontsource/pixelify-sans/latin-600.css';
-import '@fontsource/press-start-2p/latin-400.css';
 import logo from '../../assets/checkers-online.svg';
 import styles from './HomeView.module.css';
 

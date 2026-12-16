@@ -1,6 +1,5 @@
 import { HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import { FC, useEffect, useState } from "react";
-import { Link } from "react-router";
 import BoardComponent from "../../components/game/board/BoardComponent";
 import Location from "../../models/game/location";
 import Move from "../../models/game/move";
@@ -13,7 +12,6 @@ import GameInfo from "../../models/game/gameInfo";
 import Player from "../../models/game/player";
 import ValidMove from "../../models/game/validMove";
 import styles from "./RoomView.module.css"
-import backIcon from "../../assets/back-icon.svg"
 import exitIcon from "../../assets/exit-icon.svg"
 
 const RoomView: FC = () => {
@@ -133,7 +131,6 @@ const RoomView: FC = () => {
 
     return (
         <div className={styles.container}>
-            {!roomInfo && <Link to="/" className={styles.back}><img src={backIcon} alt="back" draggable="false" /></Link>}
             {!roomInfo && <JoinView onCreateRoom={createRoom} onJoinRoom={joinRoom} />}
             {roomInfo && <button className={styles.exit} onClick={exitGame}><img src={exitIcon} alt="back" draggable="false" /></button>}
             {roomInfo && <RoomInfoComponent roomInfo={roomInfo} gameInfo={gameInfo} isRoomOwner={isRoomOwner} onStartGame={startGame}/>}

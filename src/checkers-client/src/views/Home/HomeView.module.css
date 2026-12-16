@@ -1,9 +1,4 @@
 .container {
-  --ink: #000;
-  --lavender: #e9dbff;
-  --orchid: #b76bff;
-  --violet: #7928e8;
-
   display: flex;
   height: 100vh;
   height: 100dvh;

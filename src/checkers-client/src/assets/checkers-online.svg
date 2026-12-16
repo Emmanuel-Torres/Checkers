@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 752 552" shape-rendering="crispEdges">
   <title>Checkers Online</title>
+  <view id="pieces" viewBox="184 0 420 300"/>
   <style>
     @media (prefers-reduced-motion: no-preference) {
       #light-piece, #king {
