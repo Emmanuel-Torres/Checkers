@@ -9,7 +9,7 @@ type Props = {
     action?: () => void;
 }
 
-const ModalComponent: FC<Props> = (props): JSX.Element => {
+const ModalComponent: FC<Props> = (props) => {
     return <div>
         <h3>{props.title}</h3>
         <p>{props.message}</p>

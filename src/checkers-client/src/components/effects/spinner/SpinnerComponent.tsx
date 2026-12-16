@@ -1,7 +1,7 @@
 import {FC} from "react";
 import styles from "./SpinnerComponent.module.css"
 
-const SpinnerComponent: FC = (): JSX.Element => {
+const SpinnerComponent: FC = () => {
     return <div className={styles.loader}></div>
 }
 

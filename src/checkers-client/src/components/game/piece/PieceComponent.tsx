@@ -7,7 +7,7 @@ type Props = {
   state: string;
 };
 
-const PieceComponent: FC<Props> = (props): JSX.Element => {
+const PieceComponent: FC<Props> = (props) => {
   const pieceStyle = styles.piece + " " + styles[`piece-${props.color}`];
   return (
     <>

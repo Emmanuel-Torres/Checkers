@@ -8,7 +8,7 @@ type Props = {
     onCreateRoom: (name: string) => void;
 }
 
-const JoinView: FC<Props> = (props): JSX.Element => {
+const JoinView: FC<Props> = (props) => {
     return (
         <div className={styles.container}>
             <CreateRoomComponent onCreateRoom={props.onCreateRoom}/>

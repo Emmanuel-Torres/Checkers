@@ -5,7 +5,7 @@ type Props = {
     onJoinRoom: (roomId: string, name: string) => void;
 }
 
-const JoinRoomComponent: FC<Props> = (props): JSX.Element => {
+const JoinRoomComponent: FC<Props> = (props) => {
     const [name, setName] = useState('');
     const [roomId, setRoomId] = useState('');
     const [isNameTouched, setIsNameTouched] = useState(false);

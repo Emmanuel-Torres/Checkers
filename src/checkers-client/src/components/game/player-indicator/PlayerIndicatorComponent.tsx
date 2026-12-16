@@ -8,7 +8,7 @@ type Props = {
   player: Player;
 };
 
-const PlayerIndicatorComponent: FC<Props> = (props): JSX.Element => {
+const PlayerIndicatorComponent: FC<Props> = (props) => {
   const gameEnded = props.gameInfo.winner;
   const yourTurn = !gameEnded && props.gameInfo.nextPlayerTurn.playerId === props.player?.playerId;
 

@@ -13,7 +13,7 @@ import { FC, useState } from "react";
 // import ValidMove from "../../models/game/validMove";
 import ModalComponent from "../../components/ui/modal/ModalComponent";
 
-const DemoView: FC = (): JSX.Element => {
+const DemoView: FC = () => {
   const [value, setValue] = useState("");
   // const room = new RoomInfo('AB123', new Player("p1", "Emmanuel"), new Player("p2", "Sally"));
   // const gameInfo = JSON.parse(`{"roomId":"LKJ25","isGameOver":false,"nextPlayerTurn":{"playerId":"3l50co-BB6ciXJ8u0KV8gQ","name":"Emmanuel"},"winner":null,"board":

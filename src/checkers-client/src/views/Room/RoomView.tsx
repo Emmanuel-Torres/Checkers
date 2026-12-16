@@ -1,6 +1,6 @@
 import { HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
 import { FC, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import BoardComponent from "../../components/game/board/BoardComponent";
 import Location from "../../models/game/location";
 import Move from "../../models/game/move";
@@ -16,7 +16,7 @@ import styles from "./RoomView.module.css"
 import backIcon from "../../assets/back-icon.svg"
 import exitIcon from "../../assets/exit-icon.svg"
 
-const RoomView: FC = (): JSX.Element => {
+const RoomView: FC = () => {
     const [connection, setConnection] = useState<HubConnection>();
     const [player, setPlayer] = useState<Player>();
     const [isRoomOwner, setIsRoomOwner] = useState<boolean>(false);
@@ -25,7 +25,6 @@ const RoomView: FC = (): JSX.Element => {
     const [validMoves, setValidMoves] = useState<ValidMove[]>([]);
 
     useEffect(() => {
-        console.log(connection);
         const newConnection = new HubConnectionBuilder()
             .withUrl("/hubs/checkers")
             .withAutomaticReconnect()
@@ -74,6 +73,7 @@ const RoomView: FC = (): JSX.Element => {
                 setIsRoomOwner(false);
                 setValidMoves([]);
             });
+            return () => { void connection.stop(); };
         }
     }, [connection])
 

@@ -20,3 +20,28 @@ The backend was written in C# using ASP.NET and signalR. This backend allows cli
 The frontend was written in TypeScript using React. This allowed me to create a responsive frontend that updates as the game progresses. The following file contains all the client side signalR code:
 
 - [`RoomView.tsx`](https://github.com/Emmanuel-Torres/Checkers/blob/main/src/checkers-client/src/views/Room/RoomView.tsx) creates a connection to the main server and describes how the client interacts with it.
+
+## Local development
+
+Use .NET SDK 10.0.405 or a newer stable .NET 10 SDK and Node.js 24 or newer.
+The SDK can be installed system-wide or in the repository's `.dotnet/` directory.
+For a local SDK, use `./.dotnet/dotnet` in place of `dotnet` below.
+
+From the repository root, run the API in one terminal.
+
+```sh
+dotnet run --project src/checkers-api
+```
+
+In another terminal, start the React client.
+
+```sh
+cd src/checkers-client
+npm ci
+npm start
+```
+
+Open http://localhost:3000 in two tabs. Create a room in one tab, then join with its five-character code in the other. Vite proxies SignalR to the API on port 5000. Rooms are stored in memory.
+
+Run `dotnet test src/checkers-api.tests` from the repository root for the backend scenarios.
+Run `npm test` and `npm run build` from the client directory for client tests and a production build.

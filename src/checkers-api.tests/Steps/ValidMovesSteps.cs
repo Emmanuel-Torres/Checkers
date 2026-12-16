@@ -1,9 +1,9 @@
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.Responses;
 using checkers_api.tests.Helpers;
-using FluentAssertions;
-using TechTalk.SpecFlow;
-using TechTalk.SpecFlow.Assist;
+using AwesomeAssertions;
+using Reqnroll;
+using Reqnroll.Assist;
 
 namespace checkers_api.tests.Steps;
 

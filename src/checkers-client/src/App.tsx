@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router";
 import DemoView from "./views/Demo/DemoView";
 import RoomView from "./views/Room/RoomView";
 import HomeView from "./views/Home/HomeView";

@@ -1,8 +1,8 @@
 import { FC } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import styles from "./HomeView.module.css"
 
-const HomeView: FC = (): JSX.Element => {
+const HomeView: FC = () => {
     return (
         <div className={styles.container}>
             <div className={styles.main}>

@@ -17,7 +17,7 @@ type Props = {
     makeMove: (moves: Move[]) => void;
 }
 
-const BoardComponent: FC<Props> = (props): JSX.Element => {
+const BoardComponent: FC<Props> = (props) => {
     const [source, setSource] = useState<Location>();
 
     const selectSquare = (row: number, column: number) => {

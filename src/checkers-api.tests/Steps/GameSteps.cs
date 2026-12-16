@@ -3,8 +3,8 @@ using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
 using checkers_api.tests.Helpers;
-using FluentAssertions;
-using TechTalk.SpecFlow;
+using AwesomeAssertions;
+using Reqnroll;
 
 namespace checkers_api.tests.Steps
 {

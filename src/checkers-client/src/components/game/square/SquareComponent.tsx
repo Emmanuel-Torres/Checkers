@@ -15,7 +15,7 @@ type Props = {
     onSquareClicked: () => void;
 }
 
-const SquareComponent: FC<Props> = (props): JSX.Element => {
+const SquareComponent: FC<Props> = (props) => {
     const colorStyle = " " + styles[`bg-${props.color}`];
     const reversedStyle = props.isReversed ? " " + styles['square-reversed'] : "";
     const highlightedStyle = props.isHighlighted ? " " + styles['square-highlighted'] : "";

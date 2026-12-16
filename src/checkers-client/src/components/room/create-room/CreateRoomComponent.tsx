@@ -5,7 +5,7 @@ type Props = {
     onCreateRoom: (name: string) => void;
 }
 
-const CreateRoomComponent: FC<Props> = (props): JSX.Element => {
+const CreateRoomComponent: FC<Props> = (props) => {
     const [name, setName] = useState('');
     const [isNameTouched, setIsNameTouched] = useState(false);
 

@@ -11,7 +11,7 @@ type Props = {
     onStartGame: () => void;
 }
 
-const RoomInfoComponent: FC<Props> = (props): JSX.Element => {
+const RoomInfoComponent: FC<Props> = (props) => {
     const [tooltipText, setTooltipText] = useState<string>("Click to copy");
 
     const roomIdClicked = () => {

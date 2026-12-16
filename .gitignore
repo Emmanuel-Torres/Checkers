@@ -493,3 +493,7 @@ $RECYCLE.BIN/
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+/.dotnet/
+/src/checkers-client/dist/
+*.feature.cs
