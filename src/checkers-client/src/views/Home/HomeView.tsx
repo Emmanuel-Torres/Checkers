@@ -1,36 +1,32 @@
 import { FC } from 'react';
 import { Link } from 'react-router';
-import styles from "./HomeView.module.css"
+import '@fontsource/pixelify-sans/latin-600.css';
+import '@fontsource/press-start-2p/latin-400.css';
+import logo from '../../assets/checkers-online.svg';
+import styles from './HomeView.module.css';
 
 const HomeView: FC = () => {
     return (
-        <div className={styles.container}>
-            <div className={styles.main}>
-                <h1>Checkers Online</h1>
-                <p>Ready to challenge your friends? This Checkers Online project lets you play checkers against your friends in real time!</p>
-                <Link to="/room" className={styles["play-button"]}>Play Now!</Link>
+        <main className={styles.container}>
+            <div className={styles.content}>
+                <h1>
+                    <img src={logo} width="752" height="552" alt="Checkers Online" draggable={false} />
+                </h1>
+                <p>Challenge a friend in real time.</p>
+                <Link to="/room" className={styles['play-button']}>Play</Link>
+                <nav className={styles.resources} aria-label="Resources">
+                    <a href="https://github.com/Emmanuel-Torres/Checkers"
+                        target="_blank" rel="noopener noreferrer">
+                        GitHub
+                    </a>
+                    <a href="https://www.emmanueltorreshn.com"
+                        target="_blank" rel="noopener noreferrer">
+                        Portfolio
+                    </a>
+                </nav>
             </div>
-            <div className={styles.resources}>
-                <h2>Resources</h2>
-                <ul>
-                    <li>
-                        <a href='https://github.com/Emmanuel-Torres/Checkers'
-                            target='_blank'
-                            rel='noopener noreferrer'>
-                            Github Repository
-                        </a>
-                    </li>
-                    <li>
-                        <a href='https://www.emmanueltorreshn.com'
-                            target='_blank'
-                            rel='noopener noreferrer'>
-                            Personal Portfolio
-                        </a>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    )
+        </main>
+    );
 };
 
 export default HomeView;

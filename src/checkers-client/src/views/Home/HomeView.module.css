@@ -1,33 +1,122 @@
 .container {
+  --ink: #000;
+  --lavender: #e9dbff;
+  --orchid: #b76bff;
+  --violet: #7928e8;
+
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  padding: 2rem 1rem 1rem;
+  background: var(--ink);
+  color: var(--lavender);
   text-align: center;
-  padding: 2rem;
-  color: white;
+  -webkit-user-select: none;
+  user-select: none;
+  font: 600 clamp(1rem, 5vw, 1.25rem) / 1.25 'Pixelify Sans', monospace;
+}
+
+.content {
+  width: min(88vw, 27rem);
+  margin: auto;
+}
+
+.content h1 {
+  margin: 0 0 1.25rem;
+}
+
+.content img {
+  display: block;
+  -webkit-user-drag: none;
+  width: min(100%, 60dvh);
+  height: auto;
+  margin: auto;
+}
+
+.content p {
+  margin: 0 0 2rem;
+  letter-spacing: 0.06em;
+  text-wrap: balance;
 }
 
 .container a {
-  color: white;
-}
-
-.main a {
   text-decoration: none;
 }
 
+.container a:focus-visible {
+  outline: 3px solid var(--lavender);
+  outline-offset: 5px;
+}
+
 .play-button {
-  background-color: var(--primary-color);
-  padding: 0.5rem;
-  border-radius: 5px;
+  display: block;
+  width: min(78%, 18rem);
+  min-width: min-content;
+  margin: auto;
+  padding: 0.875rem 0 0.75rem;
+  color: var(--ink);
+  background: var(--orchid);
+  box-shadow: 0 0 0 4px var(--ink), 8px 8px 0 4px var(--violet);
+  font: 400 clamp(1.75rem, 9.75vw, 2.375rem) / 1 'Press Start 2P', monospace;
+  -webkit-text-stroke: 0.05em;
+  text-transform: uppercase;
+}
+
+.play-button:hover,
+.play-button:focus-visible {
+  background: var(--lavender);
+}
+
+.play-button:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 4px var(--ink), 4px 4px 0 4px var(--violet);
 }
 
 .resources {
-  margin-top: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.75rem;
+  letter-spacing: 0.025em;
 }
 
-.resources h2 {
-    font-size: x-large;
+.resources a {
+  padding-block: 0.75rem;
+  color: inherit;
 }
 
-.resources ul {
-  margin: 0;
-  padding: 0;
-  list-style-type: none;
+.resources a:hover,
+.resources a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.resources::before {
+  content: '';
+  border: 0.25rem solid var(--violet);
+}
+
+.resources a:first-child {
+  order: -1;
+}
+
+@media (max-height: 500px) {
+  .container {
+    padding-block: 1rem 0.5rem;
+  }
+
+  .content img {
+    width: min(100%, 48dvh);
+  }
+
+  .content h1,
+  .content p {
+    margin-bottom: 0.75rem;
+  }
+
+  .resources {
+    margin-top: 1rem;
+  }
 }

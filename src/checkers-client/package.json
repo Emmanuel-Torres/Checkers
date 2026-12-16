@@ -13,6 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/pixelify-sans": "5.3.1",
+    "@fontsource/press-start-2p": "5.3.1",
     "@microsoft/signalr": "11.0.0",
     "bootstrap": "5.3.9",
     "react": "19.3.1",
