@@ -483,7 +483,22 @@ Scenario: Player O tries to double jump backwards with regular piece
   When player O makes a move from '0,0 > 2,2 > 0,4'
   Then the move should fail with error 'Regular pieces cannot move backwards'
 
-Scenario: Player O tries to tripe jump backwards while crowning regular piece
+Scenario: A failed jump after promotion leaves the original piece uncrowned
+  Given the following board with players O and X and player O is moving
+  """
+    |   |   |   |   |   |   |   .
+    |   |   |   |   |   |   |   .
+    |   |   |   |   |   |   |   .
+    |   |   |   |   |   |   |   .
+    |   |   |   |   |   |   |   .
+    | O |   |   |   |   |   |   .
+    |   | X |   |   |   |   |   .
+    |   |   |   |   |   |   |
+  """
+  When player O makes a move from '5,1 > 7,3 > 5,5'
+  Then the move should fail with error 'Pieces can only move one square when not capturing'
+
+Scenario: Player O wins with a triple jump that continues after promotion
   Given the following board with players O and X and player O is moving
   """
     |   |   |   |   |   |   |   .
@@ -507,6 +522,7 @@ Scenario: Player O tries to tripe jump backwards while crowning regular piece
     |   |   |   |   |   |   |    .
     |   |   |   |   |   |   |   
   """
+  And player O won the game
 
 Scenario: Player X captures all player O pieces
   Given the following board with players O and X and player X is moving

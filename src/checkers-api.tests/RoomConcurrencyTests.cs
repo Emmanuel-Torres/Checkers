@@ -1,0 +1,114 @@
+using checkers_api.Models.GameModels;
+using checkers_api.Models.Requests;
+using checkers_api.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+namespace checkers_api.tests;
+
+public class RoomConcurrencyTests
+{
+    private static RoomManager CreateManager() =>
+        new(NullLogger<RoomManager>.Instance, new CodeGenerator());
+
+    private static readonly Player Host = new("host", "Host");
+    private static readonly Player Guest = new("guest", "Guest");
+
+    [Test]
+    public async Task CompetingGuestsGetExactlyOneSeatAndNoStaleMappings()
+    {
+        var manager = CreateManager();
+        var other = new Player("other", "Other");
+
+        for (int i = 0; i < 100; i++)
+        {
+            manager.CreateRoom(Host, "ROOM1");
+            var results = await Race(
+                () => TryAction(() => manager.JoinRoom("ROOM1", Guest)),
+                () => TryAction(() => manager.JoinRoom("ROOM1", other)));
+
+            Assert.That(results.Count(success => success), Is.EqualTo(1));
+            var winner = results[0] ? Guest : other;
+            var loser = results[0] ? other : Guest;
+            Assert.That(manager.GetRoomInfo("ROOM1")?.RoomGuest, Is.SameAs(winner));
+            Assert.That(manager.GetRoomIdByPlayerId(winner.PlayerId), Is.EqualTo("ROOM1"));
+            Assert.That(manager.PlayerExists(loser.PlayerId), Is.False);
+            manager.RemoveRoom("ROOM1");
+            Assert.That(manager.PlayerExists(winner.PlayerId), Is.False);
+        }
+    }
+
+    [Test]
+    public async Task SameGuestCannotClaimTwoRooms()
+    {
+        var manager = CreateManager();
+        manager.CreateRoom(Host, "ROOM1");
+        manager.CreateRoom(new Player("other", "Other"), "ROOM2");
+        var results = await Race(
+            () => TryAction(() => manager.JoinRoom("ROOM1", Guest)),
+            () => TryAction(() => manager.JoinRoom("ROOM2", Guest)));
+
+        Assert.That(results.Count(success => success), Is.EqualTo(1));
+        Assert.That(manager.GetRoomIdByPlayerId(Guest.PlayerId), Is.EqualTo(results[0] ? "ROOM1" : "ROOM2"));
+        Assert.That(manager.GetRoomInfo("ROOM1")!.RoomGuest, Is.EqualTo(results[0] ? Guest : null));
+        Assert.That(manager.GetRoomInfo("ROOM2")!.RoomGuest, Is.EqualTo(results[1] ? Guest : null));
+    }
+
+    [Test]
+    public async Task ConcurrentDeparturesRemoveMembershipOnce()
+    {
+        var manager = CreateManager();
+        manager.CreateRoom(Host, "ROOM1");
+        manager.JoinRoom("ROOM1", Guest);
+        var removals = await Race(
+            () => manager.RemoveRoomForPlayer(Host.PlayerId),
+            () => manager.RemoveRoomForPlayer(Guest.PlayerId));
+
+        Assert.That(removals.Count(room => room is not null), Is.EqualTo(1));
+        Assert.That(manager.GetRoomInfo("ROOM1"), Is.Null);
+        Assert.That(manager.PlayerExists(Host.PlayerId), Is.False);
+        Assert.That(manager.PlayerExists(Guest.PlayerId), Is.False);
+    }
+
+    [Test]
+    public async Task DuplicateMovesCommitOnceAndLeavePreviousUpdateUnchanged()
+    {
+        var manager = CreateManager();
+        manager.CreateRoom(Host, "ROOM1");
+        manager.JoinRoom("ROOM1", Guest);
+        var initial = manager.StartGame(Host.PlayerId);
+        var request = new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]);
+        bool MoveOnce() => TryAction(() => manager.MakeMove(Host.PlayerId, request));
+
+        var results = await Race(MoveOnce, MoveOnce);
+        Assert.That(results.Count(success => success), Is.EqualTo(1));
+        Assert.That(initial.Board[2][0]?.OwnerId, Is.EqualTo(Host.PlayerId));
+        Assert.That(initial.Board[3][1], Is.Null);
+        Assert.That(manager.GetValidMoves(Guest.PlayerId, new Location(5, 1)), Is.Not.Empty);
+    }
+
+    private static bool TryAction(Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<T[]> Race<T>(Func<T> first, Func<T> second)
+    {
+        using var start = new Barrier(2);
+        Task<T> Run(Func<T> action) => Task.Run(() =>
+        {
+            if (!start.SignalAndWait(TimeSpan.FromSeconds(5)))
+                throw new TimeoutException("Timed out waiting for both callers");
+            return action();
+        });
+        return await Task.WhenAll(Run(first), Run(second));
+    }
+}

@@ -45,7 +45,6 @@ public class CheckersHub : Hub<ICheckersHub>
         {
             var roomOwner = new Player(Context.ConnectionId, name);
             var roomInfo = _roomManager.CreateRoom(roomOwner, options?.RoomId);
-            await Groups.AddToGroupAsync(Context.ConnectionId, roomInfo.RoomId);
             await Clients.Client(Context.ConnectionId).SendPlayerInfoAsync(roomInfo.RoomOwner, true);
             await Clients.Client(Context.ConnectionId).SendRoomInfoAsync(roomInfo);
         }
@@ -63,9 +62,8 @@ public class CheckersHub : Hub<ICheckersHub>
         {
             var roomGuest = new Player(Context.ConnectionId, name);
             var roomInfo = _roomManager.JoinRoom(roomId, roomGuest);
-            await Groups.AddToGroupAsync(Context.ConnectionId, roomInfo.RoomId);
             await Clients.Client(Context.ConnectionId).SendPlayerInfoAsync(roomInfo.RoomGuest!, false);
-            await Clients.Group(roomInfo.RoomId).SendRoomInfoAsync(roomInfo);
+            await Clients.Clients([roomInfo.RoomOwner.PlayerId, roomGuest.PlayerId]).SendRoomInfoAsync(roomInfo);
         }
         catch (Exception ex)
         {
@@ -81,7 +79,7 @@ public class CheckersHub : Hub<ICheckersHub>
         {
             var gameInfo = _roomManager.StartGame(Context.ConnectionId);
             _logger.LogInformation("Created game for room {roomId}", gameInfo.RoomId);
-            await Clients.Group(gameInfo.RoomId).SendGameInfoAsync(gameInfo);
+            await Clients.Clients(gameInfo.RecipientIds).SendGameInfoAsync(gameInfo);
         }
         catch (Exception ex)
         {
@@ -110,7 +108,7 @@ public class CheckersHub : Hub<ICheckersHub>
         try
         {
             var gameInfo = _roomManager.MakeMove(Context.ConnectionId, new MoveRequest(moves));
-            await Clients.Group(gameInfo.RoomId).SendGameInfoAsync(gameInfo);
+            await Clients.Clients(gameInfo.RecipientIds).SendGameInfoAsync(gameInfo);
         }
         catch (Exception ex)
         {
@@ -132,8 +130,7 @@ public class CheckersHub : Hub<ICheckersHub>
             var (roomInfo, kickedPlayer) = _roomManager.KickGuestPlayer(Context.ConnectionId);
             if (kickedPlayer is not null)
             {
-                await Groups.RemoveFromGroupAsync(kickedPlayer.PlayerId, roomInfo.RoomId);
-                await Clients.Group(roomInfo.RoomId).SendRoomInfoAsync(roomInfo);
+                await Clients.Caller.SendRoomInfoAsync(roomInfo);
             }
         }
         catch (Exception ex)
@@ -146,23 +143,18 @@ public class CheckersHub : Hub<ICheckersHub>
 
     private async Task RemoveRoomAndDisconnectPlayersAsync(string disconnectedPlayerId)
     {
-        var roomId = _roomManager.GetRoomIdByPlayerId(disconnectedPlayerId);
-        if (roomId is not null)
-        {
-            var roomInfo = _roomManager.RemoveRoom(roomId)!;
+        var room = _roomManager.RemoveRoomForPlayer(disconnectedPlayerId);
+        if (room is null)
+            return;
 
-            Player disconnectedPlayer = disconnectedPlayerId == roomInfo.RoomGuest?.PlayerId ? roomInfo.RoomGuest : roomInfo.RoomOwner;
-            Player? remainingPlayer = disconnectedPlayerId == roomInfo.RoomOwner.PlayerId ? roomInfo.RoomGuest : roomInfo.RoomOwner;
+        var ownerLeft = disconnectedPlayerId == room.RoomOwner.PlayerId;
+        var departed = ownerLeft ? room.RoomOwner : room.RoomGuest!;
+        var remaining = ownerLeft ? room.RoomGuest : room.RoomOwner;
 
-            if (remainingPlayer is not null)
-            {
-                await Clients.Client(remainingPlayer.PlayerId).SendPlayerDisconnectedAsync(disconnectedPlayer, false);
-            }
+        if (remaining is not null)
+            await Clients.Client(remaining.PlayerId).SendPlayerDisconnectedAsync(departed, false);
 
-            await Clients.Client(disconnectedPlayer.PlayerId).SendPlayerDisconnectedAsync(disconnectedPlayer, true);
-            
-            await Groups.RemoveFromGroupAsync(disconnectedPlayer.PlayerId, roomInfo.RoomId);
-            await Groups.RemoveFromGroupAsync(remainingPlayer?.PlayerId ?? "", roomInfo.RoomId);
-        }
+        if (!Context.ConnectionAborted.IsCancellationRequested)
+            await Clients.Caller.SendPlayerDisconnectedAsync(departed, true);
     }
 }

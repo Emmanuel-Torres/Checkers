@@ -55,7 +55,7 @@ public class Room
         }
 
         _game = new Game("game", _roomOwner, _roomGuest);
-        return new GameInfo(_roomId, _game.CurrentTurn, _game.Board, _game.Winner);
+        return new GameInfo(_roomId, _game);
     }
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
@@ -86,7 +86,7 @@ public class Room
         }
 
         _game.MakeMove(playerId, request);
-        return new GameInfo(_roomId, _game.CurrentTurn, _game.Board, _game.Winner);
+        return new GameInfo(_roomId, _game);
     }
 
     public void KickGuestPlayer(string requestorId)

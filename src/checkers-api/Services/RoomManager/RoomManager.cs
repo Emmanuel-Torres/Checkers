@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
@@ -10,139 +9,149 @@ public class RoomManager : IRoomManager
 {
     private readonly ILogger<RoomManager> _logger;
     private readonly ICodeGenerator _codeGenerator;
-    private readonly ConcurrentDictionary<string, Room> _rooms;
-    private readonly ConcurrentDictionary<string, string> _playerRoom;
+
+    // Both indexes and the mutable rooms they reference share one critical section.
+    // Only snapshots leave the manager. SignalR sends happen outside the lock.
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Room> _rooms = new();
+    private readonly Dictionary<string, Room> _playerRoom = new();
 
     public RoomManager(ILogger<RoomManager> logger, ICodeGenerator codeGenerator)
     {
         _logger = logger;
         _codeGenerator = codeGenerator;
-        _rooms = new();
-        _playerRoom = new();
     }
 
     public RoomInfo CreateRoom(Player roomOwner, string? roomId = null)
     {
         roomId ??= _codeGenerator.GenerateCode();
-
         var room = new Room(roomId, roomOwner);
 
-        if (_playerRoom.ContainsKey(roomOwner.PlayerId))
+        lock (_gate)
         {
-            throw new InvalidOperationException("Cannot create room because player is already in a room");
-        }
+            if (_playerRoom.ContainsKey(roomOwner.PlayerId))
+                throw new InvalidOperationException("Cannot create room because player is already in a room");
 
-        if (!_rooms.TryAdd(roomId, room))
-        {
-            throw new InvalidOperationException("Cannot create room because room id already exists");
-        }
+            if (!_rooms.TryAdd(roomId, room))
+                throw new InvalidOperationException("Cannot create room because room id already exists");
 
-        _playerRoom.TryAdd(roomOwner.PlayerId, roomId);
-        return new RoomInfo(roomId, roomOwner);
+            _playerRoom.Add(roomOwner.PlayerId, room);
+            return Snapshot(room);
+        }
     }
 
     public RoomInfo JoinRoom(string roomId, Player roomGuest)
     {
-        if (_playerRoom.ContainsKey(roomGuest.PlayerId))
+        lock (_gate)
         {
-            throw new InvalidOperationException("Cannot join room because player is already in a room");
+            if (_playerRoom.ContainsKey(roomGuest.PlayerId))
+                throw new InvalidOperationException("Cannot join room because player is already in a room");
+
+            if (!_rooms.TryGetValue(roomId, out var room))
+                throw new InvalidOperationException("Cannot complete action <Join Room> because room does not exist");
+
+            room.JoinRoom(roomGuest);
+            _playerRoom.Add(roomGuest.PlayerId, room);
+            return Snapshot(room);
         }
-
-        ValidateRoomExists(roomId, "Join Room");
-        _rooms[roomId].JoinRoom(roomGuest);
-        _playerRoom.TryAdd(roomGuest.PlayerId, roomId);
-
-        return new RoomInfo(roomId, _rooms[roomId].RoomOwner, roomGuest);
     }
 
     public RoomInfo? RemoveRoom(string roomId)
     {
         _logger.LogInformation("Removing room {roomId}", roomId);
-        if (!_rooms.ContainsKey(roomId))
+        lock (_gate)
         {
-            return null;
+            return _rooms.TryGetValue(roomId, out var room) ? Remove(room) : null;
         }
+    }
 
-        if (!_rooms.TryRemove(roomId, out var room))
+    public RoomInfo? RemoveRoomForPlayer(string playerId)
+    {
+        lock (_gate)
         {
-            return null;
+            return _playerRoom.TryGetValue(playerId, out var room) ? Remove(room) : null;
         }
+    }
 
-        var roomOwnerId = room.RoomOwner.PlayerId;
-        var roomGuest = room.RoomGuest?.PlayerId;
+    private RoomInfo Remove(Room room)
+    {
+        _rooms.Remove(room.RoomId);
+        _playerRoom.Remove(room.RoomOwner.PlayerId);
+        if (room.RoomGuest is { } guest)
+            _playerRoom.Remove(guest.PlayerId);
 
-        _playerRoom.TryRemove(roomOwnerId, out var _);
-        if (roomGuest is not null)
-        {
-            _playerRoom.TryRemove(roomGuest, out var _);
-        }
-
-        return new RoomInfo(room.RoomId, room.RoomOwner, room.RoomGuest);
+        return Snapshot(room);
     }
 
     public GameInfo StartGame(string requestorId)
     {
-        var roomId = GetRoomIdByPlayerId(requestorId) ?? throw new InvalidOperationException("Cannot start a game because player is not in a room");
-        ValidateRoomExists(roomId, "Start Game");
-        return _rooms[roomId].StartGame(requestorId);
+        lock (_gate)
+        {
+            return RoomFor(requestorId, "start a game").StartGame(requestorId);
+        }
     }
 
     public IEnumerable<ValidMove> GetValidMoves(string requestorId, Location source)
     {
         _logger.LogDebug("Getting valid moves for player {pId}", requestorId);
-        var roomId = GetRoomIdByPlayerId(requestorId) ?? throw new InvalidOperationException("Cannot get valid moves because player is not in a room");
-
-        ValidateRoomExists(roomId, "Get Valid Moves");
-        return _rooms[roomId].GetValidMoves(requestorId, source);
+        lock (_gate)
+        {
+            return RoomFor(requestorId, "get valid moves").GetValidMoves(requestorId, source).ToArray();
+        }
     }
 
     public GameInfo MakeMove(string requestorId, MoveRequest request)
     {
-        var roomId = GetRoomIdByPlayerId(requestorId) ?? throw new InvalidOperationException("Cannot make move because player is not in a room");
-        ValidateRoomExists(roomId, "Make Move");
-        return _rooms[roomId].MakeMove(requestorId, request);
+        lock (_gate)
+        {
+            return RoomFor(requestorId, "make move").MakeMove(requestorId, request);
+        }
     }
 
     public (RoomInfo roomInfo, Player? kickedPlayer) KickGuestPlayer(string requestorId)
     {
-        var roomId = GetRoomIdByPlayerId(requestorId) ?? throw new InvalidOperationException("Cannot complete action because player is not in a room");
-        ValidateRoomExists(roomId, "Kick Guest Player");
-
-        var guest = _rooms[roomId].RoomGuest;
-        var guestId = guest?.PlayerId;
-        if (guestId is not null)
+        lock (_gate)
         {
-            _rooms[roomId].KickGuestPlayer(requestorId);
-            _playerRoom.TryRemove(guestId, out var _);
-        }
+            var room = RoomFor(requestorId, "complete action");
+            var guest = room.RoomGuest;
+            if (guest is not null)
+            {
+                room.KickGuestPlayer(requestorId);
+                _playerRoom.Remove(guest.PlayerId);
+            }
 
-        return (GetRoomInfo(roomId)!, guest);
+            return (Snapshot(room), guest);
+        }
     }
 
     public RoomInfo? GetRoomInfo(string roomId)
     {
-        if (!_rooms.TryGetValue(roomId, out var room))
-            return null;
-
-        return new RoomInfo(room.RoomId, room.RoomOwner, room.RoomGuest);
+        lock (_gate)
+        {
+            return _rooms.TryGetValue(roomId, out var room) ? Snapshot(room) : null;
+        }
     }
 
     public bool PlayerExists(string playerId)
     {
-        return _playerRoom.ContainsKey(playerId);
+        lock (_gate)
+        {
+            return _playerRoom.ContainsKey(playerId);
+        }
     }
 
     public string? GetRoomIdByPlayerId(string playerId)
     {
-        _playerRoom.TryGetValue(playerId, out var roomId);
-        return roomId;
-    }
-
-    private void ValidateRoomExists(string roomId, string action)
-    {
-        if (!_rooms.ContainsKey(roomId))
+        lock (_gate)
         {
-            throw new InvalidOperationException($"Cannot complete action <{action}> because room does not exist");
+            return _playerRoom.GetValueOrDefault(playerId)?.RoomId;
         }
     }
+
+    private Room RoomFor(string playerId, string action) =>
+        _playerRoom.TryGetValue(playerId, out var room)
+            ? room
+            : throw new InvalidOperationException($"Cannot {action} because player is not in a room");
+
+    private static RoomInfo Snapshot(Room room) => new(room.RoomId, room.RoomOwner, room.RoomGuest);
 }

@@ -24,6 +24,7 @@ namespace checkers_api.tests.Steps
             var parsedBoard = Parser.ParseStringToPieceBoard(startingBoard);
             var game = new Game("game", new Player(player1, player1), new Player(player2, player2), parsedBoard, new Player(currentTurn, currentTurn));
             _scenarioContext.Add("startingBoard", startingBoard);
+            _scenarioContext.Add("currentTurn", currentTurn);
             _scenarioContext.Add("currentGame", game);
         }
 
@@ -49,10 +50,9 @@ namespace checkers_api.tests.Steps
 
             _scenarioContext.ContainsKey("moveException").Should().BeFalse();
             
-            // var actual = board.Select(p => p?.ToString());
             var actual = board.Select(r => r.Select(p => p?.ToString()));
 
-            actual.Should().BeEquivalentTo(parsedExpectedBoard);
+            actual.Should().BeEquivalentTo(parsedExpectedBoard, options => options.WithStrictOrdering());
         }
 
         [Then(@"the move should fail with error '(.*)'")]
@@ -62,12 +62,14 @@ namespace checkers_api.tests.Steps
             
             var startingBoard = _scenarioContext.Get<string>("startingBoard");
             var parsedExpectedBoard = Parser.ParseStringToStringBoard(startingBoard);
-            var currentBoard = _scenarioContext.Get<Game>("currentGame").Board;
+            var game = _scenarioContext.Get<Game>("currentGame");
             
             moveException.Message.Should().Contain(expectedError);
 
-            var actual = currentBoard.Select(r => r.Select(p => p?.ToString()));
-            actual.Should().BeEquivalentTo(parsedExpectedBoard);
+            game.CurrentTurn.PlayerId.Should().Be(_scenarioContext.Get<string>("currentTurn"));
+            game.Winner.Should().BeNull();
+            var actual = game.Board.Select(r => r.Select(p => p?.ToString()));
+            actual.Should().BeEquivalentTo(parsedExpectedBoard, options => options.WithStrictOrdering());
         }
 
         [Then(@"player (.*) won the game")]
