@@ -57,3 +57,36 @@
   padding: 0.5em 0.6em 0.4em;
   box-shadow: 0.25em 0.25em var(--ink), 0.48em 0.48em var(--violet);
 }
+
+.loader {
+  display: flex;
+  flex: none;
+  gap: 0.25em;
+}
+
+.loader span {
+  width: 0.4em;
+  aspect-ratio: 1;
+  background: var(--orchid);
+  box-shadow: 0 0.14em var(--violet);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loader span {
+    --pulse-cycle: 3.6s;
+    animation: pulse var(--pulse-cycle) step-end infinite;
+  }
+
+  .loader span:nth-child(2) {
+    animation-delay: calc(var(--pulse-cycle) / 3);
+  }
+
+  .loader span:nth-child(3) {
+    animation-delay: calc(var(--pulse-cycle) * 2 / 3);
+  }
+}
+
+@keyframes pulse {
+  0% { background: var(--lavender); transform: translateY(-3px); }
+  33.333333%, 100% { background: var(--orchid); transform: none; }
+}

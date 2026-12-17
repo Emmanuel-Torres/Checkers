@@ -7,9 +7,10 @@ type Props = {
     local: boolean;
     host: boolean;
     active: boolean;
+    reconnecting?: boolean;
 };
 
-export default function PlayerIndicatorComponent({ name, local, host, active }: Props) {
+export default function PlayerIndicatorComponent({ name, local, host, active, reconnecting }: Props) {
     const id = useId();
     const turn = local ? "Your turn" : "Their turn";
 
@@ -19,9 +20,13 @@ export default function PlayerIndicatorComponent({ name, local, host, active }: 
             <button className={styles.name} popoverTarget={id} title={name}>{name}</button>
             <button id={id} popover="auto" popoverTarget={id} popoverTargetAction="hide"
                 className={styles.fullName}>{name}</button>
-            <span role="status" className={styles.status}>
-                {active ? turn : ""}
-            </span>
+            {reconnecting ? (
+                <span role="status" aria-label="Reconnecting" className={styles.loader}>
+                    <span /><span /><span />
+                </span>
+            ) : (
+                <span role="status" className={styles.status}>{active ? turn : ""}</span>
+            )}
         </div>
     );
 }

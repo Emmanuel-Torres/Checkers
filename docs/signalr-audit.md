@@ -5,7 +5,7 @@ rooms, game rules, React connection lifecycle and backend tests. The target
 deployment uses one API instance. Each item closes when its acceptance criteria
 are verified. Numbers follow the audit order.
 
-**Status** — 01 through 03 are fixed. All other items remain open, including
+**Status** — 01 through 04 are fixed. All other items remain open, including
 the integration test coverage in 07.
 
 The server matches the entire submitted sequence against generated legal moves
@@ -20,6 +20,23 @@ before releasing the lock. The hub sends directly to the two connections
 afterward, so there is no separate SignalR group membership to synchronize.
 This assumes one API instance. Delivery ordering and game revisions remain
 part of 11. Atomic removal by player addresses the double-removal case in 06.
+
+### Session recovery
+
+- Create and join assign a stable player ID. Only the caller receives the
+  private recovery token in `SendSessionAsync`. The client keeps it in
+  session storage for reloads, with an in-memory fallback if storage is blocked.
+- When the server detects a disconnect, it reserves that seat for 30 seconds
+  and pauses the room. The opponent may leave during the pause.
+- After a refresh or SignalR reconnect, `ResumeSessionAsync` checks the token
+  and deadline, replaces the prior connection and returns a fresh session
+  snapshot via the caller event. The newest connection holds the seat.
+  Old disconnects cannot remove it. No move is replayed.
+- Explicit departure revokes both tokens immediately. The expiry worker
+  checks disconnected seats every second. A late resume fails even before
+  the next cleanup pass. Restarting the API clears rooms and sessions.
+- Startup failures retry after 1, 2 and 3 seconds. After startup or automatic
+  reconnection attempts are exhausted, Retry starts a new connection.
 
 ## Critical
 

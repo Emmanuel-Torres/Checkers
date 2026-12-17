@@ -2,6 +2,7 @@ import Player from "../game/player";
 
 export default class RoomInfo {
   public readonly roomId: string;
+  public readonly isPaused?: boolean;
   public readonly roomOwner: Player;
   public readonly roomGuest?: Player;
 

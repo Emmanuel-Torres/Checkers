@@ -19,14 +19,14 @@ export default function GameView({ roomInfo, gameInfo, player, isRoomOwner,
     onLeave, validMoves, getValidMoves, makeMove }: Props) {
     const opponent = isRoomOwner ? roomInfo.roomGuest : roomInfo.roomOwner;
     const { board } = gameInfo;
-    const turn = gameInfo.nextPlayerTurn?.playerId;
+    const turn = roomInfo.isPaused ? undefined : gameInfo.nextPlayerTurn?.playerId;
 
     return (
         <main className={styles.container}>
             <RoomInfoComponent roomId={roomInfo.roomId} isRoomOwner={isRoomOwner} onLeave={onLeave} />
             <div className={styles.game}>
                 <PlayerIndicatorComponent name={opponent?.name ?? "Opponent"} local={false} host={!isRoomOwner}
-                    active={!!turn && turn === opponent?.playerId} />
+                    reconnecting={roomInfo.isPaused} active={!!turn && turn === opponent?.playerId} />
                 <BoardComponent currentTurnId={turn}
                     hostId={roomInfo.roomOwner.playerId} yourId={player.playerId} board={board} isReversed={isRoomOwner}
                     validMoves={validMoves} getValidMoves={getValidMoves} makeMove={makeMove} />

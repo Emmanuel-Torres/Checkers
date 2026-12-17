@@ -61,8 +61,8 @@ public class RoomConcurrencyTests
         manager.CreateRoom(Host, "ROOM1");
         manager.JoinRoom("ROOM1", Guest);
         var removals = await Race(
-            () => manager.RemoveRoomForPlayer(Host.PlayerId),
-            () => manager.RemoveRoomForPlayer(Guest.PlayerId));
+            () => manager.Leave(Host.PlayerId),
+            () => manager.Leave(Guest.PlayerId));
 
         Assert.That(removals.Count(room => room is not null), Is.EqualTo(1));
         Assert.That(manager.GetRoomInfo("ROOM1"), Is.Null);

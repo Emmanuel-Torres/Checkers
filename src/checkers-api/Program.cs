@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.Services.AddSingleton<IRoomManager, RoomManager>();
+builder.Services.AddHostedService<SessionExpiryService>();
 builder.Services.AddSingleton<ICodeGenerator, CodeGenerator>();
 
 builder.Services.AddSignalR().AddJsonProtocol(options =>

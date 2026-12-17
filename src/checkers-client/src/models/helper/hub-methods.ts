@@ -6,7 +6,8 @@ export default class HubMethods {
     static getValidMoves = "GetValidMovesAsync";
     static leaveRoom = "LeaveRoomAsync";
 
-    static sendPlayerInfo = "SendPlayerInfoAsync";
+    static sendSession = "SendSessionAsync";
+    static resume = "ResumeSessionAsync";
     static sendRoomInfo = "SendRoomInfoAsync";
     static sendGameInfo = "SendGameInfoAsync";
     static sendValidMoves = "SendValidMovesAsync";

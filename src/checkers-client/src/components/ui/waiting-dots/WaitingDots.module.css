@@ -5,7 +5,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .dots {
-    animation: dots 3.2s steps(4, jump-none) infinite;
+    animation: dots var(--waiting-cycle) steps(4, jump-none) infinite;
   }
 }
 
