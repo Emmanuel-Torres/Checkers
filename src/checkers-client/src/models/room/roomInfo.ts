@@ -1,15 +1,9 @@
-import Player from "../game/player";
+import type Player from "../game/player";
 
-export default class RoomInfo {
-  public readonly roomId: string;
-  public readonly revision: number = 0;
-  public readonly isPaused?: boolean;
-  public readonly roomOwner: Player;
-  public readonly roomGuest?: Player;
-
-  constructor (roomId: string, roomOwner: Player, roomGuest?: Player) {
-    this.roomId = roomId;
-    this.roomOwner = roomOwner;
-    this.roomGuest = roomGuest;
-  }
+export default interface RoomInfo {
+    readonly roomId: string;
+    readonly revision: number;
+    readonly isPaused: boolean;
+    readonly roomOwner: Player;
+    readonly roomGuest: Player | null;
 }

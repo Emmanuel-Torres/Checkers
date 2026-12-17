@@ -40,17 +40,23 @@ public class RoomManager : IRoomManager
 
     public PlayerSession CreateRoom(Player roomOwner, string? roomId = null, string? connectionId = null)
     {
-        roomId ??= _codeGenerator.GenerateCode();
         connectionId ??= roomOwner.PlayerId;
-        var room = new Room(roomId, roomOwner);
         lock (_gate)
         {
             if (_players.ContainsKey(roomOwner.PlayerId) || _connections.ContainsKey(connectionId))
                 throw new CommandRejectedException(CommandError.AlreadyInRoom, "Cannot create room because player is already in a room");
-            if (!_rooms.TryAdd(roomId, room))
-                throw new CommandRejectedException(CommandError.RoomCodeTaken, "Cannot create room because room id already exists");
-
-            return Register(new Seat(roomOwner, room, connectionId));
+            // Explicit IDs are for internal callers only. Reserve before creating any seat indexes.
+            const int maxAttempts = 10;
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
+            {
+                var code = roomId ?? _codeGenerator.GenerateCode();
+                var room = new Room(code, roomOwner);
+                if (_rooms.TryAdd(code, room))
+                    return Register(new Seat(roomOwner, room, connectionId));
+                if (roomId is not null)
+                    throw new CommandRejectedException(CommandError.RoomCodeTaken, "Cannot create room because room id already exists");
+            }
+            throw new CommandRejectedException(CommandError.RoomCodeTaken, "No available room code");
         }
     }
 
@@ -300,5 +306,5 @@ public class RoomManager : IRoomManager
     };
 
     private PlayerSession SessionFor(Seat seat) => new(seat.Token, seat.Player, Snapshot(seat.Room),
-        seat.Room.Game is { } game ? new GameInfo(seat.Room.RoomId, game) : null);
+        seat.Room.Game is { } game ? new GameInfo(seat.Room.RoomId, game, seat.Room.GameRevision) : null);
 }

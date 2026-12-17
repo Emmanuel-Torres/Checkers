@@ -2,16 +2,15 @@ import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } fro
 import { useEffect, useRef, useState } from "react";
 import Location from "../models/game/location";
 import Move from "../models/game/move";
-import { commandMessage, type CommandResult } from "../models/helper/commandResult";
-import HubMethods from "../models/helper/hub-methods";
+import { commandMessage } from "../models/helper/commandResult";
+import { command, listen, type Commands } from "../models/helper/hub-methods";
+import { acceptGame, type Membership } from "../models/game/gameUpdates";
 import RoomInfo from "../models/room/roomInfo";
 import GameInfo from "../models/game/gameInfo";
 import Player from "../models/game/player";
 import ValidMove from "../models/game/validMove";
 
-type Session = { token: string; player: Player; room: RoomInfo; game: GameInfo | null };
 type Status = "connecting" | "ready" | "reconnecting" | "offline" | "expired" | "ended" | "kicked";
-type SessionEndReason = "Left" | "OpponentLeft" | "Kicked" | "Replaced";
 const sessionKey = "checkers.recovery";
 const retryDelays = [0, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000];
 
@@ -23,7 +22,7 @@ function readToken() {
 export default function useRoom() {
     const connection = useRef<HubConnection | null>(null);
     const token = useRef<string | null>(null);
-    const membership = useRef<{ playerId: string; room: RoomInfo } | null>(null);
+    const membership = useRef<Membership | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [status, setStatus] = useState<Status>("connecting");
     const [error, setError] = useState<string>();
@@ -65,10 +64,10 @@ export default function useRoom() {
             .build();
         connection.current = hub;
 
-        hub.on(HubMethods.sendSession, (session: Session) => {
+        listen(hub, "SendSessionAsync", (session) => {
             if (disposed) return;
             setError(undefined);
-            membership.current = { playerId: session.player.playerId, room: session.room };
+            membership.current = { playerId: session.player.playerId, room: session.room, gameRevision: session.room.revision };
             remember(session.token);
             setPlayer(session.player);
             setRoomInfo(session.room);
@@ -76,29 +75,31 @@ export default function useRoom() {
             setValidMoves([]);
             setStatus("ready");
         });
-        hub.on(HubMethods.sendRoomInfo, (room: RoomInfo) => {
+        listen(hub, "SendRoomInfoAsync", (room) => {
             const active = membership.current;
             if (disposed || !active || room.revision <= active.room.revision) return;
             if (active.playerId !== room.roomOwner.playerId && active.playerId !== room.roomGuest?.playerId) return;
 
             // A delayed pause or vacant-seat update must not replace a newer occupant.
-            if (room.roomGuest?.playerId !== active.room.roomGuest?.playerId) setGameInfo(undefined);
+            if (room.roomGuest?.playerId !== active.room.roomGuest?.playerId) {
+                active.gameRevision = room.revision;
+                setGameInfo(undefined);
+            }
             active.room = room;
             setError(undefined);
             setRoomInfo(room);
             setValidMoves([]);
         });
-        hub.on(HubMethods.sendGameInfo, (game: GameInfo) => {
-            const room = membership.current?.room;
-            if (disposed || !room?.roomGuest || room.roomId !== game.roomId) return;
+        listen(hub, "SendGameInfoAsync", (game) => {
+            if (disposed || !acceptGame(membership.current, game)) return;
             setError(undefined);
             setGameInfo(game);
             setValidMoves([]);
         });
-        hub.on(HubMethods.sendValidMoves, (_source: Location, moves: ValidMove[]) => {
+        listen(hub, "SendValidMovesAsync", (_source, moves) => {
             if (!disposed) setValidMoves(moves);
         });
-        hub.on(HubMethods.sendSessionEnded, (playerId: string, reason: SessionEndReason) => {
+        listen(hub, "SendSessionEndedAsync", (playerId, reason) => {
             if (disposed || membership.current?.playerId !== playerId) return;
             if (reason === "Kicked") clearRoom("kicked");
             else clearRoom(reason === "OpponentLeft" ? "ended" : "ready");
@@ -111,7 +112,7 @@ export default function useRoom() {
                 return;
             }
             try {
-                const result = await hub.invoke<CommandResult>(HubMethods.resume, token.current);
+                const result = await command(hub, "ResumeSessionAsync", token.current);
                 if (disposed || result.success) return;
                 if (result.errorCode === "SessionExpired") clearRoom("expired");
                 else setStatus("offline");
@@ -149,33 +150,33 @@ export default function useRoom() {
         };
     }, [attempt]);
 
-    const invoke = async (method: string, ...args: unknown[]) => {
+    const invoke = async <K extends keyof Commands>(method: K, ...args: Commands[K]) => {
         const hub = connection.current;
         if (status !== "ready" || hub?.state !== HubConnectionState.Connected) return;
 
         const sender = membership.current?.playerId;
-        const form = method === HubMethods.createRoom || method === HubMethods.joinRoom;
+        const form = method === "CreateRoomAsync" || method === "JoinRoomAsync";
         const key = form ? "roomForm" : method;
         // A new selection can request moves while the previous lookup is in flight.
-        const track = method !== HubMethods.getValidMoves;
+        const track = method !== "GetValidMovesAsync";
         if (track && pending.current.has(key)) return;
         if (track) pending.current.add(key);
         if (form) setSubmitting(true);
         setError(undefined);
 
         try {
-            const result = await hub.invoke<CommandResult>(method, ...args);
+            const result = await command(hub, method, ...args);
             if (hub !== connection.current || result.success) return;
             if (sender && sender !== membership.current?.playerId) return;
             if (sender && result.errorCode === "NotInRoom") {
-                clearRoom(method === HubMethods.leaveRoom ? "ready" : "ended");
+                clearRoom(method === "LeaveRoomAsync" ? "ready" : "ended");
                 return;
             }
-            if (method === HubMethods.leaveRoom && result.errorCode === "UpdateFailed") {
+            if (method === "LeaveRoomAsync" && result.errorCode === "UpdateFailed") {
                 clearRoom("ready");
                 return;
             }
-            if (method === HubMethods.makeMove || method === HubMethods.getValidMoves) setValidMoves([]);
+            if (method === "MakeMoveAsync" || method === "GetValidMovesAsync") setValidMoves([]);
             setError(commandMessage(result.errorCode));
         } catch {
             // A lost acknowledgment leaves the outcome unknown. Never replay a command.
@@ -192,11 +193,11 @@ export default function useRoom() {
         status, retry: () => setAttempt(n => n + 1), dismiss: () => setStatus("ready"),
         player, isRoomOwner: !!player && player.playerId === roomInfo?.roomOwner.playerId,
         roomInfo, gameInfo, validMoves,
-        createRoom: (name: string) => invoke(HubMethods.createRoom, name, null),
-        joinRoom: (roomId: string, name: string) => invoke(HubMethods.joinRoom, roomId, name),
-        startGame: () => invoke(HubMethods.startGame),
-        getValidMoves: (source: Location) => invoke(HubMethods.getValidMoves, source),
-        makeMove: (moves: Move[]) => invoke(HubMethods.makeMove, moves),
-        exitGame: () => invoke(HubMethods.leaveRoom),
+        createRoom: (name: string) => invoke("CreateRoomAsync", name, null),
+        joinRoom: (roomId: string, name: string) => invoke("JoinRoomAsync", roomId, name),
+        startGame: () => invoke("StartGameAsync"),
+        getValidMoves: (source: Location) => invoke("GetValidMovesAsync", source),
+        makeMove: (moves: Move[]) => invoke("MakeMoveAsync", moves),
+        exitGame: () => invoke("LeaveRoomAsync"),
     };
 }

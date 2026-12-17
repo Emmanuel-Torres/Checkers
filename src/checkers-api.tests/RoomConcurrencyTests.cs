@@ -15,6 +15,37 @@ public class RoomConcurrencyTests
     private static readonly Player Host = new("host", "Host");
     private static readonly Player Guest = new("guest", "Guest");
 
+    private sealed class CollidingCodes(int collisions) : ICodeGenerator
+    {
+        public int Attempts { get; private set; }
+        public string GenerateCode() => ++Attempts <= collisions ? "ROOM1" : "ROOM2";
+    }
+
+    [TestCase(9)]
+    [TestCase(10)]
+    public void GeneratedCodesRetryWithoutOverwritingOrLeakingMembership(int collisions)
+    {
+        var codes = new CollidingCodes(collisions);
+        var manager = new RoomManager(NullLogger<RoomManager>.Instance, codes);
+        manager.CreateRoom(Host, "ROOM1");
+        if (collisions == 10)
+        {
+            var error = Assert.Throws<CommandRejectedException>(() => manager.CreateRoom(Guest, connectionId: "socket"));
+            Assert.That(error!.Code, Is.EqualTo(CommandError.RoomCodeTaken));
+            Assert.That(manager.PlayerExists(Guest.PlayerId), Is.False);
+            Assert.That(manager.GetRoomInfo("ROOM2"), Is.Null);
+            manager.JoinRoom("ROOM1", Guest, "socket");
+        }
+        else
+        {
+            var created = manager.CreateRoom(Guest, connectionId: "socket");
+            Assert.That(created.Room.RoomId, Is.EqualTo("ROOM2"));
+            Assert.That(manager.GetRoomIdByPlayerId(Guest.PlayerId), Is.EqualTo("ROOM2"));
+        }
+        Assert.That(codes.Attempts, Is.EqualTo(10));
+        Assert.That(manager.GetRoomInfo("ROOM1")!.RoomOwner, Is.SameAs(Host));
+    }
+
     [Test]
     public async Task CompetingGuestsGetExactlyOneSeatAndNoStaleMappings()
     {

@@ -38,16 +38,20 @@ public class CheckersHub : Hub<ICheckersHub>
     }
 
     public Task<CommandResult> CreateRoomAsync(string name, RoomOptions? options = null) =>
-        ExecuteAsync(() => _roomManager.CreateRoom(NewPlayer(name), options?.RoomId, Context.ConnectionId),
-            SendSessionAsync);
+        ExecuteAsync(() =>
+        {
+            if (options?.RoomId is not null)
+                throw new CommandRejectedException(CommandError.InvalidRoomCode, "Room codes are server assigned");
+            return _roomManager.CreateRoom(NewPlayer(name), connectionId: Context.ConnectionId);
+        }, SendSessionAsync);
 
     public Task<CommandResult> JoinRoomAsync(string roomId, string name) =>
         ExecuteAsync(() =>
         {
-            if (string.IsNullOrWhiteSpace(roomId))
-                throw new CommandRejectedException(CommandError.RoomNotFound, "Missing room code");
+            if (roomId is not { Length: 5 } || roomId.Any(c => !char.IsAsciiLetterOrDigit(c)))
+                throw new CommandRejectedException(CommandError.InvalidRoomCode, "Expected five letters or digits");
 
-            return _roomManager.JoinRoom(roomId, NewPlayer(name), Context.ConnectionId);
+            return _roomManager.JoinRoom(roomId.ToUpperInvariant(), NewPlayer(name), Context.ConnectionId);
         }, SendSessionAsync);
 
     public Task<CommandResult> ResumeSessionAsync(string token) =>
@@ -80,8 +84,8 @@ public class CheckersHub : Hub<ICheckersHub>
 
     private static Player NewPlayer(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new CommandRejectedException(CommandError.InvalidName, "Missing player name");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 20 || name.Any(char.IsControl))
+            throw new CommandRejectedException(CommandError.InvalidName, "Invalid player name");
         return new Player(Guid.NewGuid().ToString("N"), name.Trim());
     }
 

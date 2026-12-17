@@ -3,7 +3,7 @@ import Piece from "../models/game/piece";
 const hasValidMoves = (
   row: number,
   column: number,
-  board: Piece[][],
+  board: (Piece | null)[][],
   isRoomOwner: boolean
 ): boolean => {
   const piece = board[row][column];
@@ -22,10 +22,11 @@ const hasValidMoves = (
 const hasAvailableNeighbor = (
   row: number,
   column: number,
-  board: Piece[][],
+  board: (Piece | null)[][],
   rowDirection: number
 ): boolean => {
   const piece = board[row][column];
+  if (!piece) return false;
   for (let i = 0; i < 2; i++) {
     const columnDirection = i === 0 ? -1 : 1;
     for (let j = 1; j <= 2; j++) {

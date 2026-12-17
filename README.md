@@ -48,3 +48,5 @@ Add `--filter TestCategory=SignalR` to run only the SignalR integration tests.
 They start their own API and require local loopback socket access.
 
 Run `npm test` and `npm run build` from the client directory for client tests and a production build.
+With the development API running, `VITE_TEST_HUB=http://localhost:5000/hubs/checkers npm test`
+also runs the live SignalR contract test with two TypeScript clients.

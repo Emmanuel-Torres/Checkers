@@ -300,11 +300,73 @@ public class SignalRTests
     }
 
     [Test]
+    public async Task MalformedInputsLeaveMembershipAndBoardUnchanged()
+    {
+        foreach (var name in new[] { " ", "bad\nname", new string('x', 21) })
+            await _host.RejectAsync("InvalidName", "CreateRoomAsync", name, null);
+        await _host.RejectAsync("InvalidRoomCode", "CreateRoomAsync", "Host", new { roomId = "ABCDE" });
+        foreach (var code in new[] { "ABCD", "ABCDE1", "ABC!D", "中文123" })
+            await _guest.RejectAsync("InvalidRoomCode", "JoinRoomAsync", code, "Guest");
+
+        var host = await _host.CreateAsync();
+        Assert.That(host.Room.RoomId, Does.Match("^[A-Z0-9]{5}$"));
+        await _guest.JoinAsync(host.Room.RoomId.ToLowerInvariant());
+        await _host.NextAsync<RoomInfo>();
+        await _host.AcceptAsync("StartGameAsync");
+        var before = await SameGameAsync();
+        await _host.RejectAsync("InvalidMove", "GetValidMovesAsync", new { row = 2 });
+        await _host.RejectAsync("InvalidMove", "GetValidMovesAsync", new Location(-1, 0));
+        var legal = new Move(new(2, 0), new(3, 1));
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object?)null);
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object)new Move?[] { null });
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object)new[] {
+            new { source = new { row = 2 }, destination = legal.Destination }
+        });
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object)Enumerable.Repeat(legal, 13).ToArray());
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object)new[] {
+            legal, new Move(new(3, 1), new(int.MaxValue, 0))
+        });
+        await _host.MoveAsync([legal]);
+        var after = await SameGameAsync();
+        Assert.That(after.GetProperty("revision").GetInt64(), Is.EqualTo(before.GetProperty("revision").GetInt64() + 1));
+    }
+
+    [Test]
+    public async Task CommandBudgetIsPerConnectionAndRecovers()
+    {
+        for (int i = 0; i < 40; i++)
+            await _host.RejectAsync("NotInRoom", "StartGameAsync");
+        await _host.RejectAsync("RateLimited", "CreateRoomAsync", "Host", null);
+        var other = await _guest.CreateAsync();
+        _api.Clock.Advance(5);
+        await _host.JoinAsync(other.Room.RoomId);
+    }
+
+    [Test]
+    public async Task ExcessNegotiationsReceiveTooManyRequests()
+    {
+        using var client = new HttpClient { BaseAddress = _api.ClientOptions.BaseAddress };
+        // Two clients negotiated during setup.
+        for (int i = 2; i <= 60; i++)
+        {
+            using var response = await client.PostAsync("/hubs/checkers/negotiate?negotiateVersion=1", null);
+            Assert.That((int)response.StatusCode, Is.EqualTo(i < 60 ? 200 : 429));
+        }
+        using var direct = await client.GetAsync("/hubs/checkers");
+        Assert.That((int)direct.StatusCode, Is.EqualTo(429));
+        await _host.CreateAsync();
+    }
+
+    [Test]
     public async Task CompletedGameAllowsOnlyHostToStartAFreshRematch()
     {
         var (_, guest) = await FillRoomAsync();
         await _host.AcceptAsync("StartGameAsync");
         var initial = await SameGameAsync();
+
+        var id = initial.GetProperty("gameId").GetString();
+        Assert.That(id, Is.Not.Null.And.Not.Empty);
+        var revision = initial.GetProperty("revision").GetInt64();
 
         // Fixed legal turns from the standard opening. The guest crowns on turn 12.
         string[] turns = [
@@ -319,6 +381,8 @@ public class SignalRTests
             var mover = i % 2 == 0 ? _host : _guest;
             await mover.MoveAsync(Parser.ParseMoveRequestsFromString(turns[i]).ToArray());
             var game = await SameGameAsync();
+            Assert.That(game.GetProperty("gameId").GetString(), Is.EqualTo(id));
+            Assert.That(game.GetProperty("revision").GetInt64(), Is.EqualTo(++revision));
             Assert.That(game.GetProperty("isGameOver").GetBoolean(), Is.EqualTo(i == turns.Length - 1), $"Turn {i + 1}");
             if (i == 11)
                 Assert.That(game.GetProperty("board")[0][2].GetProperty("state").GetString(), Is.EqualTo("King"));
@@ -330,6 +394,8 @@ public class SignalRTests
         await _guest.RejectAsync("HostOnly", "StartGameAsync");
         await _host.AcceptAsync("StartGameAsync");
         var rematch = await SameGameAsync();
+        Assert.That(rematch.GetProperty("gameId").GetString(), Is.Not.EqualTo(id));
+        Assert.That(rematch.GetProperty("revision").GetInt64(), Is.GreaterThan(revision));
         Assert.That(JsonElement.DeepEquals(initial.GetProperty("board"), rematch.GetProperty("board")), Is.True);
         Assert.That(rematch.GetProperty("isGameOver").GetBoolean(), Is.False);
         Assert.That(rematch.GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Null));

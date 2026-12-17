@@ -70,9 +70,20 @@ public class Game
         if (_currentTurn.PlayerId != playerId)
             throw new CommandRejectedException(CommandError.NotYourTurn, $"Player {playerId} tried to move outside its turn");
 
-        var steps = request?.Moves?.ToArray();
-        if (steps is null || steps.Length == 0 || steps.Any(step => step?.Source is null || step.Destination is null))
+        // Each jump removes one of at most twelve opposing pieces.
+        const int maxSteps = 12;
+        var steps = request?.Moves?.Take(maxSteps + 1).ToArray();
+        if (steps is null || steps.Length is 0 or > maxSteps ||
+            steps.Any(step => step?.Source is null || step.Destination is null))
             throw new CommandRejectedException(CommandError.InvalidMove, "A turn requires a complete move sequence");
+
+        foreach (var step in steps)
+        {
+            if (!IsLocationInBounds(step.Source))
+                throw new CommandRejectedException(CommandError.InvalidMove, $"Source location ({step.Source}) is out of bounds");
+            if (!IsLocationInBounds(step.Destination))
+                throw new CommandRejectedException(CommandError.InvalidMove, $"Destination location ({step.Destination}) is out of bounds");
+        }
 
         var legalMove = GetValidMoves(playerId, steps[0].Source)
             .FirstOrDefault(candidate => candidate.MoveSequence.SequenceEqual(steps));
@@ -110,8 +121,6 @@ public class Game
     private string DescribeInvalidMove(string playerId, Move[] steps)
     {
         var source = steps[0].Source;
-        if (!IsLocationInBounds(source))
-            return $"Source location ({source}) is out of bounds";
 
         var piece = _board[source.row][source.column];
         if (piece is null)
@@ -126,8 +135,6 @@ public class Game
                 return "Captures must continue from the previous destination";
 
             var destination = step.Destination;
-            if (!IsLocationInBounds(destination))
-                return $"Destination location ({destination}) is out of bounds";
             if (destination != steps[0].Source && _board[destination.row][destination.column] is not null)
                 return $"Destination location ({destination}) is not empty";
 

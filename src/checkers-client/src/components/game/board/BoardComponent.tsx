@@ -8,7 +8,7 @@ import Move from "../../../models/game/move";
 import ValidMove from "../../../models/game/validMove";
 
 type Props = {
-    board: Piece[][];
+    board: (Piece | null)[][];
     isReversed: boolean; //true for room owner
     yourId: string;
     hostId: string;

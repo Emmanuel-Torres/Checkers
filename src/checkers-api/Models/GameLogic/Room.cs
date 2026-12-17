@@ -23,6 +23,7 @@ public class Room
     public Player? RoomGuest => _roomGuest;
     public Game? Game => _game;
 
+    internal long GameRevision { get; private set; }
     internal long NextSnapshotRevision() => ++_snapshotRevision;
 
     public void JoinRoom(Player guestPlayer)
@@ -57,8 +58,9 @@ public class Room
             throw new CommandRejectedException(CommandError.GameInProgress, "Cannot start a new game while one is already ongoing");
         }
 
-        _game = new Game("game", _roomOwner, _roomGuest);
-        return new GameInfo(_roomId, _game);
+        _game = new Game(Guid.NewGuid().ToString("N"), _roomOwner, _roomGuest);
+        GameRevision = NextSnapshotRevision();
+        return new GameInfo(_roomId, _game, GameRevision);
     }
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
@@ -89,7 +91,8 @@ public class Room
         }
 
         _game.MakeMove(playerId, request);
-        return new GameInfo(_roomId, _game);
+        GameRevision = NextSnapshotRevision();
+        return new GameInfo(_roomId, _game, GameRevision);
     }
 
     public void KickGuestPlayer(string requestorId)

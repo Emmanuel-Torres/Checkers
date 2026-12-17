@@ -3,23 +3,30 @@ using checkers_api.Models.GameModels;
 
 namespace checkers_api.Models.Responses;
 
-public class GameInfo
+public sealed record PieceInfo(string OwnerId, PieceState State);
+
+public sealed class GameInfo
 {
+    public string GameId { get; }
+    public long Revision { get; }
     public string RoomId { get; }
     public bool IsGameOver { get; }
     public Player NextPlayerTurn { get; }
     public Player? Winner { get; }
-    public List<List<Piece?>> Board { get; }
+    public IReadOnlyList<IReadOnlyList<PieceInfo?>> Board { get; }
 
     internal IReadOnlyList<string> RecipientIds { get; set; } = [];
 
-    public GameInfo(string roomId, Game game)
+    public GameInfo(string roomId, Game game, long revision)
     {
         RoomId = roomId;
+        GameId = game.Id;
+        Revision = revision;
         NextPlayerTurn = game.CurrentTurn;
         Winner = game.Winner;
         IsGameOver = game.IsGameOver;
         // A later turn may move or crown a piece while SignalR serializes this update.
-        Board = game.Board.Select(row => row.Select(piece => piece?.Copy()).ToList()).ToList();
+        Board = game.Board.ConvertAll(row => row.ConvertAll(piece =>
+            piece is null ? null : new PieceInfo(piece.OwnerId, piece.State)).AsReadOnly()).AsReadOnly();
     }
 }

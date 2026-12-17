@@ -5,7 +5,7 @@ rooms, game rules, React connection lifecycle and backend tests. The target
 deployment uses one API instance. Each item closes when its acceptance criteria
 are verified. Numbers follow the audit order.
 
-**Status** — 01 through 07 and 09 are fixed. Items 08 and 10 through 13 remain open.
+**Status** — 01 through 12 are fixed. Item 13 remains open.
 
 The server matches the entire submitted sequence against generated legal moves
 using ordered source and destination coordinates. Only the matched server path
@@ -17,8 +17,8 @@ The singleton room manager uses one in-process lock for membership, player
 lookups and game transitions. It captures outgoing board state and recipients
 before releasing the lock. The hub sends directly to the two connections
 afterward, so there is no separate SignalR group membership to synchronize.
-This assumes one API instance. Delivery ordering and game revisions remain
-part of 11. Atomic removal by player addresses the double-removal case in 06.
+This assumes one API instance. Atomic removal by player addresses the
+double-removal case in 06.
 
 ### Session recovery
 
@@ -54,8 +54,41 @@ the same seat again.
 Cleanup completes under the room manager lock before either notification.
 Online recipients are notified independently. A removed guest receives
 `Kicked` and clears the local session. The client checks the player ID on
-session-end events and ignores older room snapshots. These revisions cover
-membership updates only. Game revisions remain part of 11.
+session-end events and ignores older room snapshots.
+
+### Game updates
+
+Each start and rematch receives a fresh game ID. Room and game snapshots
+share an increasing room counter. The game revision advances on start and
+accepted turns and stays unchanged during recovery. Board rows are read-only
+collections of immutable piece values. A later promotion cannot alter a
+previous response.
+
+The client tracks game and membership revisions separately so a pause cannot
+hide an in-flight board update. Recovery and guest changes establish a new
+minimum revision for incoming boards. Duplicate and older turns are ignored,
+including turns from a previous match.
+
+### Limits and room allocation
+
+Names must contain non-whitespace text, contain no control characters and
+fit in 20 UTF-16 code units before trimming. Join codes accept five ASCII
+letters or digits and normalize to uppercase. Public creation rejects custom
+codes. Under the room lock, the server tries up to ten random codes before
+returning `RoomCodeTaken`. Only a successful reservation registers a seat.
+
+A turn has 1–12 steps. All sources and destinations must provide both
+coordinates in 0–7 before the server reads the board. SignalR limits
+incoming messages to 4 KiB and serializes commands per connection.
+Each connection can send 40 commands per five-second window. Excess calls
+return `RateLimited` without changing state. Transport or JSON binding
+failures can occur before command handling.
+
+The API allows 60 connection starts per minute per remote IP, including
+negotiations and direct WebSocket starts. Excess starts receive HTTP 429.
+Kestrel caps ordinary and upgraded connections at 512 each. These are
+single-instance defaults. Check the remote address seen by the API behind
+a reverse proxy, where multiple players may share a budget.
 
 ### Command acknowledgments
 
@@ -74,7 +107,9 @@ It does not guarantee that another browser rendered the update.
 | No acknowledgment | The client cannot confirm the outcome. | Recover the session on reconnect or prompt the player to refresh. |
 
 The hub callback interface now contains only server-to-client events.
-Item 08 still tracks verification of the full TypeScript contract.
+The React hook uses typed argument tuples for commands and events. The
+live TypeScript test exchanges all eight commands and five events with
+the API, including a complete move sequence and guest removal.
 
 ### SignalR integration tests
 
@@ -128,3 +163,6 @@ rematch.
 Run `./.dotnet/dotnet test src/checkers-api.tests` from the repository root.
 To run only the integration cases, append `--filter TestCategory=SignalR`.
 For client changes run `npm test` and `npm run build` in `src/checkers-client`.
+With the development API running, use
+`VITE_TEST_HUB=http://localhost:5000/hubs/checkers npm test` to include
+the TypeScript contract test. It creates and closes a temporary room.

@@ -1,4 +1,4 @@
-export type CommandResult = { success: boolean; errorCode?: string | null };
+export type CommandResult = { success: boolean; errorCode: string | null };
 
 const messages: Record<string, string> = {
     RoomNotFound: "Room not found. Check the code.",
@@ -14,7 +14,9 @@ const messages: Record<string, string> = {
     GameOver: "The game has ended.",
     NotYourTurn: "Wait for your turn.",
     InvalidMove: "Choose a valid move.",
-    InvalidName: "Enter your name.",
+    InvalidName: "Use 1–20 characters for your name.",
+    InvalidRoomCode: "Use 5 letters or digits.",
+    RateLimited: "Slow down. Try again shortly.",
     SessionExpired: "Your session has expired.",
     UpdateFailed: "Update missed. Refresh the page.",
     ServerError: "Server error. Try again.",

@@ -13,8 +13,6 @@ public class Piece
         State = PieceState.Regular;
     }
 
-    internal Piece Copy() => (Piece)MemberwiseClone();
-
     public void KingPiece()
     {
         State = PieceState.King;

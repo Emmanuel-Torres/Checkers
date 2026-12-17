@@ -17,6 +17,8 @@ public enum CommandError
     NotYourTurn,
     InvalidMove,
     InvalidName,
+    InvalidRoomCode,
+    RateLimited,
     SessionExpired,
     UpdateFailed,
     ServerError
