@@ -11,7 +11,8 @@ type Props = {
     board: Piece[][];
     isReversed: boolean; //true for room owner
     yourId: string;
-    currentTurnId: string;
+    hostId: string;
+    currentTurnId?: string;
     validMoves: ValidMove[];
     getValidMoves: (source: Location) => void;
     makeMove: (moves: Move[]) => void;
@@ -20,86 +21,46 @@ type Props = {
 const BoardComponent: FC<Props> = (props) => {
     const [source, setSource] = useState<Location>();
 
-    const selectSquare = (row: number, column: number) => {
-        if (props.board[row][column] && props.board[row][column]?.ownerId !== props.yourId)
-            return;
+    // Ignore a late reply for a piece that is no longer selected.
+    const moves = source ? props.validMoves.filter(({ moveSequence }) => {
+        const start = moveSequence[0]?.source;
+        return start?.row === source.row && start.column === source.column;
+    }) : [];
 
-        if (props.yourId !== props.currentTurnId)
-            return;
-
-        const moves = props.validMoves.filter(m => m.destination.row === row && m.destination.column === column);
-        console.log(moves);
-        if (!source || moves.length === 0) {
-            if (gameService.hasValidMoves(row, column, props.board, props.isReversed)) {
-                setSource(new Location(row, column));
-                props.getValidMoves(new Location(row, column));
-            }
-            return
-        }
-
-        if (moves.length === 1) {
-            props.makeMove(moves[0].moveSequence);
-            setSource(undefined);
-            return;
-        }
-
-        console.log("move");
-    }
-
-    const getSquareColor = (row: number, column: number): string => {
-        if (row % 2 == column % 2)
-            return "Black"
-
-        return "White";
-    }
-
-    const getPieceColor = (ownerId: string): string | undefined => {
-        if (ownerId === undefined || ownerId === null) {
-            return undefined;
-        }
-
-        if (ownerId === props.yourId)
-            return "Black";
-
-        return "White";
-    }
-
-    const getIsHighlighted = (row: number, column: number): boolean => {
-        if (source === undefined) {
-            const yourTurn = props.currentTurnId === props.yourId;
-            const yourPiece = props.board[row][column]?.ownerId === props.yourId;
-            const hasValidMoves = gameService.hasValidMoves(row, column, props.board, props.isReversed);
-            return yourTurn && yourPiece && hasValidMoves;
-        }
-
-        return source.row === row && source.column === column;
-    }
-
-    const getHasMoveIndicator = (row: number, column: number): boolean => {
-        const res = props.validMoves?.find(m => m.destination.row === row && m.destination.column === column);
-        return res !== undefined;
-    }
-
-    const boardStyles = styles.board + (props.isReversed ? " " + styles['board-reversed'] : '');
+    // Flip the coordinates so the local side is always at the bottom.
+    const order = Array.from({ length: 8 }, (_, i) => props.isReversed ? 7 - i : i);
 
     return (
-        <div className={styles.container}>
-            <div className={boardStyles}>
-                {props.board.map((row, r) => {
-                    return row.map((p, c) => {
-                        return <SquareComponent onSquareClicked={() => selectSquare(r, c)}
-                            isValidMoveLocation={getHasMoveIndicator(r, c)}
-                            isHighlighted={getIsHighlighted(r, c)}
-                            pieceColor={getPieceColor(p?.ownerId)}
-                            pieceState={p?.state} color={getSquareColor(r, c)}
-                            isReversed={props.isReversed}
-                            key={r + c} />
+        <div className={styles.board} role="group" aria-label="Checkers board">
+            {order.flatMap(row => order.map(column => {
+                const piece = props.board[row][column];
+                const local = piece?.ownerId === props.yourId;
+                const selected = source?.row === row && source.column === column;
+                const move = moves.find(({ destination }) =>
+                    destination.row === row && destination.column === column);
+                const selectable = props.currentTurnId === props.yourId && local &&
+                    gameService.hasValidMoves(row, column, props.board, props.isReversed);
 
-                    })
-                })}
-            </div>
+                function selectSquare() {
+                    if (source && move) {
+                        props.makeMove(move.moveSequence);
+                        setSource(undefined);
+                    } else if (selectable) {
+                        const location = new Location(row, column);
+                        setSource(location);
+                        props.getValidMoves(location);
+                    }
+                }
+
+                return <SquareComponent key={row * 8 + column}
+                    position={String.fromCharCode(65 + column) + (8 - row)}
+                    dark={row % 2 === column % 2} piece={piece} local={local}
+                    host={piece?.ownerId === props.hostId}
+                    selected={selected} selectable={selectable} destination={!!move}
+                    onSquareClicked={selectSquare} />;
+            }))}
         </div>
-    )
-}
+    );
+};
 
 export default BoardComponent;

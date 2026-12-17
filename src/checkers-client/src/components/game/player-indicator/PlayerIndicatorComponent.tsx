@@ -1,27 +1,27 @@
-import { FC } from "react";
+import { useId } from "react";
+import PieceComponent from "../piece/PieceComponent";
 import styles from "./PlayerIndicatorComponent.module.css";
-import GameInfo from "../../../models/game/gameInfo";
-import Player from "../../../models/game/player";
 
 type Props = {
-  gameInfo: GameInfo;
-  player: Player;
+    name: string;
+    local: boolean;
+    host: boolean;
+    active: boolean;
 };
 
-const PlayerIndicatorComponent: FC<Props> = (props) => {
-  const gameEnded = props.gameInfo.winner;
-  const yourTurn = !gameEnded && props.gameInfo.nextPlayerTurn.playerId === props.player?.playerId;
+export default function PlayerIndicatorComponent({ name, local, host, active }: Props) {
+    const id = useId();
+    const turn = local ? "Your turn" : "Their turn";
 
-  return (
-    <div className={styles.container}>
-      {gameEnded && 
-          <h2>{props.gameInfo.winner?.name} won</h2>}
-      {yourTurn && 
-          <h2>Your Turn</h2>}
-      {!yourTurn && 
-          <h2 className={styles["opponent-Text"]}>{props.gameInfo.nextPlayerTurn.name} is moving</h2>}
-    </div>
-  );
-};
-
-export default PlayerIndicatorComponent;
+    return (
+        <div className={styles.row}>
+            <PieceComponent host={host} />
+            <button className={styles.name} popoverTarget={id} title={name}>{name}</button>
+            <button id={id} popover="auto" popoverTarget={id} popoverTargetAction="hide"
+                className={styles.fullName}>{name}</button>
+            <span role="status" className={styles.status}>
+                {active ? turn : ""}
+            </span>
+        </div>
+    );
+}

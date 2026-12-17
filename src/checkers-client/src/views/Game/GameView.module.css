@@ -1,0 +1,26 @@
+.container {
+  position: relative;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  padding: 4rem 2.25vw;
+  background: var(--ink);
+  color: var(--lavender);
+  font: 600 1.25rem/1.2 'Pixelify Sans', monospace;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game {
+  /* Reserve the header padding and two player rows, each 16% of board width. */
+  width: min(100%, 36rem, max(17rem, (100dvh - 8rem) / 1.32));
+  margin: auto;
+  container-type: inline-size;
+  position: relative;
+}
+
+.container button:focus-visible {
+  outline: 2px solid var(--orchid);
+  outline-offset: -2px;
+}

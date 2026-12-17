@@ -1,0 +1,15 @@
+.dots {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots {
+    animation: dots 3.2s steps(4, jump-none) infinite;
+  }
+}
+
+@keyframes dots {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}

@@ -1,7 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 752 552" shape-rendering="crispEdges">
   <title>Checkers Online</title>
   <view id="pieces" viewBox="184 0 420 300"/>
+  <view id="sparkles" viewBox="184 0 420 300"/>
+  <view id="trophy-sparkles" viewBox="800 0 480 320"/>
   <style>
+    #sparkles:target ~ #light-piece,
+    #sparkles:target ~ #king { display: none; }
+    #sparkles:target ~ #sparkle-1 path { transform: translateX(36px); }
+
+
     @media (prefers-reduced-motion: no-preference) {
       #light-piece, #king {
         animation: shake 16s step-end infinite;
@@ -64,5 +71,12 @@
   </g>
   <g id="online">
     <path fill="#B95BFF" d="M207 499H236V505H244V543H236V549H207V543H200V505H207ZM267 499H280V505H285V511H290V517H295V523H298V499H312V549H298V543H295V537H290V531H285V523H280V549H267ZM336 499H350V537H370V549H336ZM390 499H422V511H413V537H422V549H390V537H400V511H390ZM446 499H459V505H464V511H469V517H474V523H478V499H492V549H478V543H474V537H469V531H464V523H459V549H446ZM515 499H552V511H529V517H546V529H529V537H552V549H515ZM229 511H214V537H229ZM70 517H153V531H70ZM597 517H679V531H597Z"/>
+  </g>
+  <!-- Reuse the animated logo sparks around the trophy. -->
+  <g id="trophy-stars">
+    <use href="#sparkle-2" x="690" y="-186"/>
+    <use href="#sparkle-1" x="718" y="4"/>
+    <use href="#sparkle-3" x="345" y="-33"/>
+    <use href="#sparkle-2" x="965" y="24"/>
   </g>
 </svg>

@@ -1,35 +1,32 @@
-import { FC } from "react";
-import Square from "../../../models/game/square";
-import styles from "./SquareComponent.module.css"
+import Piece from "../../../models/game/piece";
 import PieceComponent from "../piece/PieceComponent";
 import ValidMoveIndicatorComponent from "../valid-move-indicator/ValidMoveIndicatorComponent";
-import Piece from "../../../models/game/piece";
+import styles from "./SquareComponent.module.css";
 
 type Props = {
-    color: string;
-    pieceColor?: string;
-    pieceState?: string;
-    isReversed: boolean;
-    isHighlighted: boolean;
-    isValidMoveLocation: boolean;
+    position: string;
+    dark: boolean;
+    piece: Piece | null;
+    local: boolean;
+    host: boolean;
+    selected: boolean;
+    selectable: boolean;
+    destination: boolean;
     onSquareClicked: () => void;
-}
+};
 
-const SquareComponent: FC<Props> = (props) => {
-    const colorStyle = " " + styles[`bg-${props.color}`];
-    const reversedStyle = props.isReversed ? " " + styles['square-reversed'] : "";
-    const highlightedStyle = props.isHighlighted ? " " + styles['square-highlighted'] : "";
-    const squareStyle = styles.square +  colorStyle + reversedStyle + highlightedStyle;
+export default function SquareComponent({ position, dark, piece, local, host, selected,
+    selectable, destination, onSquareClicked }: Props) {
+    const king = piece?.state === "King";
+    const label = piece ? `${local ? "Your" : "Opponent's"} ${king ? "king" : "piece"}`
+        : destination ? "Move to" : "Empty";
 
     return (
-        <>
-            <div className={squareStyle} onClick={props.onSquareClicked}>
-                {props.isValidMoveLocation &&
-                    <ValidMoveIndicatorComponent />}
-                {props.pieceColor && <PieceComponent color={props.pieceColor!} state={props.pieceState!}/>}
-            </div>
-        </>
-    )
+        <button className={styles.square} data-dark={dark} disabled={!selectable && !destination}
+            aria-label={`${label} ${position}`} aria-pressed={piece ? selected : undefined}
+            onClick={onSquareClicked}>
+            {piece && <PieceComponent host={host} king={king} />}
+            {destination && <ValidMoveIndicatorComponent />}
+        </button>
+    );
 }
-
-export default SquareComponent;
