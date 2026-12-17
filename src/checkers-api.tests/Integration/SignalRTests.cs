@@ -1,0 +1,340 @@
+using System.Text.Json;
+using checkers_api.Hubs;
+using checkers_api.Models.GameModels;
+using checkers_api.Models.Responses;
+using checkers_api.tests.Helpers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+
+namespace checkers_api.tests.Integration;
+
+[Category("SignalR")]
+public class SignalRTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        private long _seconds;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddSeconds(Interlocked.Read(ref _seconds));
+        public void Advance(long seconds) => Interlocked.Add(ref _seconds, seconds);
+    }
+
+    private sealed class Api : WebApplicationFactory<CheckersHub>
+    {
+        public Clock Clock { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
+    }
+
+    private Api _api = null!;
+    private readonly List<SignalRPlayer> _clients = [];
+    private SignalRPlayer _host = null!;
+    private SignalRPlayer _guest = null!;
+
+    [SetUp]
+    public async Task StartAsync()
+    {
+        _api = new Api();
+        _api.UseKestrel(0);
+        _api.StartServer();
+        _host = await ConnectAsync("Host");
+        _guest = await ConnectAsync("Guest");
+    }
+
+    private async Task<SignalRPlayer> ConnectAsync(string name)
+    {
+        var client = new SignalRPlayer(_api.ClientOptions.BaseAddress, name);
+        _clients.Add(client);
+        await client.ConnectAsync();
+        return client;
+    }
+
+    [TearDown]
+    public async Task StopAsync()
+    {
+        try
+        {
+            await Task.WhenAll(_clients.Select(client => client.DisposeAsync().AsTask()));
+        }
+        finally
+        {
+            _clients.Clear();
+            await _api.DisposeAsync();
+        }
+    }
+
+    private async Task<(Session Host, Session Guest)> FillRoomAsync()
+    {
+        var host = await _host.CreateAsync();
+        var guest = await _guest.JoinAsync(host.Room.RoomId);
+        var update = await _host.NextAsync<RoomInfo>();
+        Assert.That(update.RoomGuest?.PlayerId, Is.EqualTo(guest.Player.PlayerId));
+        Assert.That(guest.Room.RoomOwner.PlayerId, Is.EqualTo(host.Player.PlayerId));
+        Assert.That(guest.Token, Is.Not.Empty.And.Not.EqualTo(host.Token));
+        return (host, guest);
+    }
+
+    private async Task<JsonElement> SameGameAsync()
+    {
+        var host = await _host.NextAsync<JsonElement>();
+        var guest = await _guest.NextAsync<JsonElement>();
+        Assert.That(JsonElement.DeepEquals(host, guest), Is.True, "Players received different game snapshots");
+        return host;
+    }
+
+    [Test]
+    public async Task MissingFullAndDuplicateMembershipAreRejectedWithoutChangingTheRoom()
+    {
+        var third = await ConnectAsync("Third");
+        await third.RejectAsync("RoomNotFound", "JoinRoomAsync", "EMPTY", "Third");
+        var (host, guest) = await FillRoomAsync();
+        await third.RejectAsync("RoomFull", "JoinRoomAsync", host.Room.RoomId, "Third");
+        await _guest.RejectAsync("AlreadyInRoom", "CreateRoomAsync", "Guest", null);
+        await _guest.RejectAsync("HostOnly", "StartGameAsync");
+        await _guest.RejectAsync("HostOnly", "KickGuestPlayer");
+        await third.RejectAsync("NotInRoom", "StartGameAsync");
+        await _host.AcceptAsync("StartGameAsync");
+        var game = await SameGameAsync();
+        Assert.That(game.GetProperty("roomId").GetString(), Is.EqualTo(host.Room.RoomId));
+        Assert.That(game.GetProperty("nextPlayerTurn").GetProperty("playerId").GetString(), Is.EqualTo(host.Player.PlayerId));
+        Assert.That(game.GetProperty("board")[5][1].GetProperty("ownerId").GetString(), Is.EqualTo(guest.Player.PlayerId));
+
+        // The third client must see its own session next, never the other room's broadcasts.
+        var other = await third.CreateAsync();
+        Assert.That(other.Room.RoomId, Is.Not.EqualTo(host.Room.RoomId));
+    }
+
+    [Test]
+    public async Task ConcurrentJoinsAdmitExactlyOneGuestAndOnlyTheWinnerReceivesTheGame()
+    {
+        var challenger = await ConnectAsync("Challenger");
+        var host = await _host.CreateAsync();
+        var id = host.Room.RoomId;
+        await _host.RejectAsync("GuestRequired", "StartGameAsync");
+        var results = await Task.WhenAll(
+            _guest.InvokeAsync("JoinRoomAsync", id, "Guest"),
+            challenger.InvokeAsync("JoinRoomAsync", id, "Challenger"));
+        Assert.That(results, Is.EquivalentTo(new[] { new Reply(true, null), new Reply(false, "RoomFull") }));
+
+        var winner = results[0].Success ? _guest : challenger;
+        var loser = results[0].Success ? challenger : _guest;
+        var admitted = await winner.NextAsync<Session>();
+        var update = await _host.NextAsync<RoomInfo>();
+        Assert.That(update.RoomGuest?.PlayerId, Is.EqualTo(admitted.Player.PlayerId));
+        await _host.AcceptAsync("StartGameAsync");
+        var game = await _host.NextAsync<JsonElement>();
+        Assert.That(JsonElement.DeepEquals(game, await winner.NextAsync<JsonElement>()), Is.True);
+        Assert.That(game.GetProperty("board")[5][1].GetProperty("ownerId").GetString(), Is.EqualTo(admitted.Player.PlayerId));
+        await loser.RejectAsync("NotInRoom", "GetValidMovesAsync", new Location(5, 1));
+        await loser.CreateAsync();
+    }
+
+    [Test]
+    public async Task InvalidTurnsDoNotBroadcastAndOnlyTheCallerGetsMoveOptions()
+    {
+        var (host, guest) = await FillRoomAsync();
+        var source = new Location(2, 0);
+        await _host.RejectAsync("GameNotStarted", "GetValidMovesAsync", source);
+        await _host.AcceptAsync("StartGameAsync");
+        var initial = await SameGameAsync();
+        await _host.RejectAsync("GameInProgress", "StartGameAsync");
+        await _guest.RejectAsync("NotYourTurn", "MakeMoveAsync", (object)Array.Empty<Move>());
+        await _host.RejectAsync("InvalidMove", "MakeMoveAsync",
+            (object)Parser.ParseMoveRequestsFromString("2,2>3,3>4,4").ToArray());
+
+        await _host.AcceptAsync("GetValidMovesAsync", source);
+        var options = await _host.NextAsync<MoveOptions>();
+        Assert.That(options.Source, Is.EqualTo(source));
+        var selected = options.Choices.Single();
+        Assert.That(selected.Destination, Is.EqualTo(new Location(3, 1)));
+        await _host.MoveAsync(selected.MoveSequence.ToArray());
+        var updated = await SameGameAsync();
+        var board = updated.GetProperty("board");
+        Assert.That(board[2][0].ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(board[3][1].GetProperty("ownerId").GetString(), Is.EqualTo(host.Player.PlayerId));
+        Assert.That(board[3][1].GetProperty("state").GetString(), Is.EqualTo("Regular"));
+        Assert.That(updated.GetProperty("nextPlayerTurn").GetProperty("playerId").GetString(), Is.EqualTo(guest.Player.PlayerId));
+        for (int row = 0; row < 8; row++)
+        for (int col = 0; col < 8; col++)
+        {
+            if ((row, col) is (2, 0) or (3, 1)) continue;
+            Assert.That(JsonElement.DeepEquals(board[row][col], initial.GetProperty("board")[row][col]),
+                Is.True, $"Unexpected change at {row},{col}");
+        }
+    }
+
+    [Test]
+    public async Task LobbyGuestCanLeaveAndBeReplacedWithoutClosingTheRoom()
+    {
+        var (host, guest) = await FillRoomAsync();
+        await _guest.AcceptAsync("LeaveRoomAsync");
+        Assert.That(await _guest.NextAsync<Ended>(), Is.EqualTo(new Ended(guest.Player.PlayerId, "Left")));
+        var vacant = await _host.NextAsync<RoomInfo>();
+        Assert.That(vacant.RoomGuest, Is.Null);
+        Assert.That(vacant.RoomId, Is.EqualTo(host.Room.RoomId));
+        await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Token);
+        var replacement = await _guest.JoinAsync(vacant.RoomId);
+        Assert.That(replacement.Player.PlayerId, Is.Not.EqualTo(guest.Player.PlayerId));
+        Assert.That((await _host.NextAsync<RoomInfo>()).Revision, Is.GreaterThan(vacant.Revision));
+
+        await _host.AcceptAsync("LeaveRoomAsync");
+        Assert.That(await _host.NextAsync<Ended>(), Is.EqualTo(new Ended(host.Player.PlayerId, "Left")));
+        Assert.That(await _guest.NextAsync<Ended>(), Is.EqualTo(new Ended(replacement.Player.PlayerId, "OpponentLeft")));
+        await _guest.RejectAsync("RoomNotFound", "JoinRoomAsync", vacant.RoomId, "Guest");
+    }
+
+    [Test]
+    public async Task KickRevokesGuestSessionAndHostCanStartWithANewGuest()
+    {
+        var (host, guest) = await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await SameGameAsync();
+        await _host.AcceptAsync("KickGuestPlayer");
+        Assert.That(await _guest.NextAsync<Ended>(), Is.EqualTo(new Ended(guest.Player.PlayerId, "Kicked")));
+        Assert.That((await _host.NextAsync<RoomInfo>()).RoomGuest, Is.Null);
+        await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Token);
+        await _guest.RejectAsync("NotInRoom", "GetValidMovesAsync", new Location(5, 1));
+
+        var next = await _guest.JoinAsync(host.Room.RoomId);
+        Assert.That((await _host.NextAsync<RoomInfo>()).RoomGuest?.PlayerId, Is.EqualTo(next.Player.PlayerId));
+        await _host.AcceptAsync("StartGameAsync");
+        var game = await SameGameAsync();
+        Assert.That(game.GetProperty("board")[5][1].GetProperty("ownerId").GetString(), Is.EqualTo(next.Player.PlayerId));
+    }
+
+    [Test]
+    public async Task SimultaneousLeavesEndTheGameOnceAndReleaseBothConnections()
+    {
+        var (host, guest) = await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await SameGameAsync();
+        var results = await Task.WhenAll(_host.InvokeAsync("LeaveRoomAsync"), _guest.InvokeAsync("LeaveRoomAsync"));
+        Assert.That(results, Is.EquivalentTo(new[] { new Reply(true, null), new Reply(false, "NotInRoom") }));
+        var hostEnd = await _host.NextAsync<Ended>();
+        var guestEnd = await _guest.NextAsync<Ended>();
+        Assert.That(hostEnd.PlayerId, Is.EqualTo(host.Player.PlayerId));
+        Assert.That(guestEnd.PlayerId, Is.EqualTo(guest.Player.PlayerId));
+        Assert.That(new[] { hostEnd.Reason, guestEnd.Reason }, Is.EquivalentTo(new[] { "Left", "OpponentLeft" }));
+        await _host.RejectAsync("SessionExpired", "ResumeSessionAsync", host.Token);
+        await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Token);
+        await FillRoomAsync();
+    }
+
+    [Test]
+    public async Task NewConnectionResumesSameBoardAndPlaysThePendingTurn()
+    {
+        var (host, guest) = await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await SameGameAsync();
+        await _host.MoveAsync([new Move(new(2, 0), new(3, 1))]);
+        var before = await SameGameAsync();
+
+        await _guest.DisconnectAsync();
+        Assert.That((await _host.NextAsync<RoomInfo>()).IsPaused, Is.True);
+        await _host.RejectAsync("RoomPaused", "GetValidMovesAsync", new Location(3, 1));
+        _api.Clock.Advance(29);
+        _guest = await ConnectAsync("Returning guest");
+        await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Player.PlayerId);
+        var restored = await _guest.ResumeAsync(guest.Token);
+        Assert.That(restored.Player.PlayerId, Is.EqualTo(guest.Player.PlayerId));
+        Assert.That(restored.Room.RoomOwner.PlayerId, Is.EqualTo(host.Player.PlayerId));
+        Assert.That(JsonElement.DeepEquals(before, restored.Game!.Value), Is.True);
+        Assert.That((await _host.NextAsync<RoomInfo>()).IsPaused, Is.False);
+
+        _api.Clock.Advance(2);
+        await _guest.MoveAsync([new Move(new(5, 1), new(4, 0))]);
+        var after = await SameGameAsync();
+        Assert.That(after.GetProperty("nextPlayerTurn").GetProperty("playerId").GetString(), Is.EqualTo(host.Player.PlayerId));
+        Assert.That(after.GetProperty("board")[4][0].GetProperty("ownerId").GetString(), Is.EqualTo(guest.Player.PlayerId));
+    }
+
+    [Test]
+    public async Task RefreshSupersedesOldConnectionAndLateDisconnectDoesNotPauseRoom()
+    {
+        var (host, _) = await FillRoomAsync();
+        var old = _host;
+        _host = await ConnectAsync("Refreshed host");
+        var restored = await _host.ResumeAsync(host.Token);
+        Assert.That(restored.Player.PlayerId, Is.EqualTo(host.Player.PlayerId));
+        Assert.That(await old.NextAsync<Ended>(), Is.EqualTo(new Ended(host.Player.PlayerId, "Replaced")));
+        Assert.That((await _guest.NextAsync<RoomInfo>()).IsPaused, Is.False);
+        await old.RejectAsync("NotInRoom", "StartGameAsync");
+        await old.DisconnectAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await SameGameAsync();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ExpiryWorkerFreesLobbySeatOrClosesStartedGame(bool started)
+    {
+        var (host, guest) = await FillRoomAsync();
+        if (started)
+        {
+            await _host.AcceptAsync("StartGameAsync");
+            await SameGameAsync();
+        }
+
+        await _guest.DisconnectAsync();
+        Assert.That((await _host.NextAsync<RoomInfo>()).IsPaused, Is.True);
+        _api.Clock.Advance(30);
+        // Wait for the hosted worker's actual notification, never a guessed delay.
+        if (started)
+        {
+            Assert.That(await _host.NextAsync<Ended>(), Is.EqualTo(new Ended(host.Player.PlayerId, "OpponentLeft")));
+        }
+        else
+        {
+            var waiting = await _host.NextAsync<RoomInfo>();
+            Assert.That(waiting.IsPaused, Is.False);
+            Assert.That(waiting.RoomGuest, Is.Null);
+        }
+        var late = await ConnectAsync("Late guest");
+        await late.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Token);
+        if (started)
+            await late.RejectAsync("RoomNotFound", "JoinRoomAsync", host.Room.RoomId, "Late guest");
+        else
+            await late.JoinAsync(host.Room.RoomId);
+    }
+
+    [Test]
+    public async Task CompletedGameAllowsOnlyHostToStartAFreshRematch()
+    {
+        var (_, guest) = await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        var initial = await SameGameAsync();
+
+        // Fixed legal turns from the standard opening. The guest crowns on turn 12.
+        string[] turns = [
+            "2,2>3,1", "5,1>4,0", "2,6>3,5", "4,0>2,2", "1,1>3,3", "5,3>4,2",
+            "3,3>5,1", "6,0>4,2", "0,2>1,1", "6,2>5,3", "2,0>3,1", "4,2>2,0>0,2",
+            "1,5>2,6", "7,1>6,2", "0,0>1,1", "0,2>2,0", "3,5>4,6", "5,5>3,7>1,5",
+            "0,4>2,6", "2,0>1,1", "1,3>2,2", "1,1>3,3>1,5>3,7", "0,6>1,5",
+            "5,3>4,4", "1,5>2,6", "3,7>1,5", "1,7>2,6", "1,5>3,7"
+        ];
+        for (int i = 0; i < turns.Length; i++)
+        {
+            var mover = i % 2 == 0 ? _host : _guest;
+            await mover.MoveAsync(Parser.ParseMoveRequestsFromString(turns[i]).ToArray());
+            var game = await SameGameAsync();
+            Assert.That(game.GetProperty("isGameOver").GetBoolean(), Is.EqualTo(i == turns.Length - 1), $"Turn {i + 1}");
+            if (i == 11)
+                Assert.That(game.GetProperty("board")[0][2].GetProperty("state").GetString(), Is.EqualTo("King"));
+            if (i == turns.Length - 1)
+                Assert.That(game.GetProperty("winner").GetProperty("playerId").GetString(), Is.EqualTo(guest.Player.PlayerId));
+        }
+
+        await _host.RejectAsync("GameOver", "MakeMoveAsync", (object)Array.Empty<Move>());
+        await _guest.RejectAsync("HostOnly", "StartGameAsync");
+        await _host.AcceptAsync("StartGameAsync");
+        var rematch = await SameGameAsync();
+        Assert.That(JsonElement.DeepEquals(initial.GetProperty("board"), rematch.GetProperty("board")), Is.True);
+        Assert.That(rematch.GetProperty("isGameOver").GetBoolean(), Is.False);
+        Assert.That(rematch.GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(rematch.GetProperty("roomId").GetString(), Is.EqualTo(guest.Room.RoomId));
+        await _host.MoveAsync([new Move(new(2, 0), new(3, 1))]);
+        await SameGameAsync();
+    }
+}

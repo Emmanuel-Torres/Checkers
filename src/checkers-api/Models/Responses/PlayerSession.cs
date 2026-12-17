@@ -7,5 +7,3 @@ public sealed record PlayerSession(string Token, Player Player, RoomInfo Room, G
 {
     internal string? PreviousConnectionId { get; init; }
 }
-
-public sealed record Departure(Player Player, string? RemainingConnectionId);

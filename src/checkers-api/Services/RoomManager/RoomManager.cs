@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using checkers_api.Models;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
@@ -45,9 +46,9 @@ public class RoomManager : IRoomManager
         lock (_gate)
         {
             if (_players.ContainsKey(roomOwner.PlayerId) || _connections.ContainsKey(connectionId))
-                throw new InvalidOperationException("Cannot create room because player is already in a room");
+                throw new CommandRejectedException(CommandError.AlreadyInRoom, "Cannot create room because player is already in a room");
             if (!_rooms.TryAdd(roomId, room))
-                throw new InvalidOperationException("Cannot create room because room id already exists");
+                throw new CommandRejectedException(CommandError.RoomCodeTaken, "Cannot create room because room id already exists");
 
             return Register(new Seat(roomOwner, room, connectionId));
         }
@@ -59,9 +60,9 @@ public class RoomManager : IRoomManager
         lock (_gate)
         {
             if (_players.ContainsKey(roomGuest.PlayerId) || _connections.ContainsKey(connectionId))
-                throw new InvalidOperationException("Cannot join room because player is already in a room");
+                throw new CommandRejectedException(CommandError.AlreadyInRoom, "Cannot join room because player is already in a room");
             if (!_rooms.TryGetValue(roomId, out var room))
-                throw new InvalidOperationException("Cannot complete action <Join Room> because room does not exist");
+                throw new CommandRejectedException(CommandError.RoomNotFound, "Cannot complete action <Join Room> because room does not exist");
 
             EnsureOnline(room);
             room.JoinRoom(roomGuest);
@@ -101,8 +102,17 @@ public class RoomManager : IRoomManager
                 return null;
 
             var now = _clock.GetUtcNow();
-            if (Seats(seat.Room).Any(member => member.Deadline <= now))
+            if (seat.Deadline <= now)
                 return null;
+
+            // The host may return between the guest deadline and the next expiry sweep.
+            var expired = Seats(seat.Room).FirstOrDefault(member => member.Deadline <= now);
+            if (expired is not null)
+            {
+                if (!IsLobbyGuest(expired))
+                    return null;
+                Depart(expired);
+            }
 
             // A refresh can reconnect before the server observes the old socket closing.
             var previous = seat.ConnectionId;
@@ -124,8 +134,12 @@ public class RoomManager : IRoomManager
                 return [];
 
             var now = _clock.GetUtcNow();
-            var expired = _offline.Where(s => s.Deadline <= now).DistinctBy(s => s.Room).ToArray();
-            return expired.Select(EndRoom).ToArray();
+            // If both seats expired, close once through the host, regardless of disconnect order.
+            var expired = _offline.Where(s => s.Deadline <= now)
+                .GroupBy(s => s.Room)
+                .Select(group => group.FirstOrDefault(s => s.Player == group.Key.RoomOwner) ?? group.First())
+                .ToArray();
+            return expired.Select(seat => Depart(seat)).ToArray();
         }
     }
 
@@ -142,15 +156,34 @@ public class RoomManager : IRoomManager
     {
         lock (_gate)
         {
-            return _connections.TryGetValue(connectionId, out var seat) ? EndRoom(seat) : null;
+            return _connections.TryGetValue(connectionId, out var seat) ? Depart(seat) : null;
         }
     }
 
-    private Departure EndRoom(Seat seat)
+    private static bool IsLobbyGuest(Seat seat) =>
+        seat.Room.Game is null && seat.Player == seat.Room.RoomGuest;
+
+    private Departure Depart(Seat seat, string? kickedBy = null)
     {
-        var other = Seats(seat.Room).FirstOrDefault(member => member != seat);
-        Remove(seat.Room);
-        return new Departure(seat.Player, other?.ConnectionId);
+        var room = seat.Room;
+        var other = Seats(room).FirstOrDefault(member => member != seat);
+        RoomInfo? remainingRoom = null;
+        if (kickedBy is not null || IsLobbyGuest(seat))
+        {
+            if (kickedBy is not null)
+                room.KickGuestPlayer(kickedBy);
+            else
+                room.RemoveGuest();
+            Forget(seat);
+            remainingRoom = Snapshot(room);
+        }
+        else
+        {
+            Remove(room);
+        }
+
+        return new Departure(seat.Player.PlayerId, seat.ConnectionId, other?.Player.PlayerId,
+            other?.ConnectionId, remainingRoom, kickedBy is not null);
     }
 
     private RoomInfo Remove(Room room)
@@ -202,19 +235,15 @@ public class RoomManager : IRoomManager
         }
     }
 
-    public (RoomInfo roomInfo, Player? kickedPlayer) KickGuestPlayer(string connectionId)
+    public Departure KickGuestPlayer(string connectionId)
     {
         lock (_gate)
         {
-            var seat = ActiveSeat(connectionId);
-            var room = seat.Room;
-            var guest = room.RoomGuest;
-            if (guest is not null)
-            {
-                room.KickGuestPlayer(seat.Player.PlayerId);
-                Forget(_players[guest.PlayerId]);
-            }
-            return (Snapshot(room), guest);
+            var seat = ConnectedSeat(connectionId);
+            if (seat.Room.RoomGuest is not { } guest)
+                throw new CommandRejectedException(CommandError.GuestRequired, "No guest to remove");
+
+            return Depart(_players[guest.PlayerId], kickedBy: seat.Player.PlayerId);
         }
     }
 
@@ -236,10 +265,13 @@ public class RoomManager : IRoomManager
             return _players.GetValueOrDefault(playerId)?.Room.RoomId;
     }
 
+    private Seat ConnectedSeat(string connectionId) =>
+        _connections.TryGetValue(connectionId, out var seat) ? seat
+            : throw new CommandRejectedException(CommandError.NotInRoom, "Player is not in a room");
+
     private Seat ActiveSeat(string connectionId)
     {
-        if (!_connections.TryGetValue(connectionId, out var seat))
-            throw new InvalidOperationException("Player is not in a room");
+        var seat = ConnectedSeat(connectionId);
         EnsureOnline(seat.Room);
         return seat;
     }
@@ -247,7 +279,7 @@ public class RoomManager : IRoomManager
     private void EnsureOnline(Room room)
     {
         if (Seats(room).Any(member => member.ConnectionId is null))
-            throw new InvalidOperationException("Waiting for player to reconnect");
+            throw new CommandRejectedException(CommandError.RoomPaused, "Waiting for player to reconnect");
     }
 
     private IEnumerable<Seat> Seats(Room room)
@@ -262,6 +294,7 @@ public class RoomManager : IRoomManager
 
     private RoomInfo Snapshot(Room room) => new(room.RoomId, room.RoomOwner, room.RoomGuest)
     {
+        Revision = room.NextSnapshotRevision(),
         RecipientIds = Connections(room),
         IsPaused = Seats(room).Any(member => member.ConnectionId is null)
     };

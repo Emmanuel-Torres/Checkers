@@ -66,18 +66,18 @@ public class Game
     public void MakeMove(string playerId, MoveRequest request)
     {
         if (IsGameOver)
-            throw new InvalidOperationException("The game is over");
+            throw new CommandRejectedException(CommandError.GameOver, "The game is over");
         if (_currentTurn.PlayerId != playerId)
-            throw new InvalidOperationException($"Player {playerId} tried to move outside its turn");
+            throw new CommandRejectedException(CommandError.NotYourTurn, $"Player {playerId} tried to move outside its turn");
 
         var steps = request?.Moves?.ToArray();
         if (steps is null || steps.Length == 0 || steps.Any(step => step?.Source is null || step.Destination is null))
-            throw new InvalidOperationException("A turn requires a complete move sequence");
+            throw new CommandRejectedException(CommandError.InvalidMove, "A turn requires a complete move sequence");
 
         var legalMove = GetValidMoves(playerId, steps[0].Source)
             .FirstOrDefault(candidate => candidate.MoveSequence.SequenceEqual(steps));
         if (legalMove is null)
-            throw new InvalidOperationException(DescribeInvalidMove(playerId, steps));
+            throw new CommandRejectedException(CommandError.InvalidMove, DescribeInvalidMove(playerId, steps));
 
         ApplyMove(legalMove);
         CycleTurn();

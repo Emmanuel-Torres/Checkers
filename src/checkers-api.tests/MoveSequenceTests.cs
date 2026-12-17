@@ -1,3 +1,4 @@
+using checkers_api.Models;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
@@ -25,7 +26,7 @@ public class MoveSequenceTests
         var turn = game.CurrentTurn;
         var winner = game.Winner;
 
-        Assert.Throws<InvalidOperationException>(() => game.MakeMove(turn.PlayerId, new MoveRequest(moves)));
+        Assert.Throws<CommandRejectedException>(() => game.MakeMove(turn.PlayerId, new MoveRequest(moves)));
         Assert.That(game.Board.SelectMany(row => row).Select(piece => piece?.ToString()), Is.EqualTo(before));
         Assert.That(game.CurrentTurn, Is.SameAs(turn));
         Assert.That(game.Winner, Is.SameAs(winner));

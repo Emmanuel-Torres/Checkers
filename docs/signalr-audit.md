@@ -5,8 +5,7 @@ rooms, game rules, React connection lifecycle and backend tests. The target
 deployment uses one API instance. Each item closes when its acceptance criteria
 are verified. Numbers follow the audit order.
 
-**Status** — 01 through 04 are fixed. All other items remain open, including
-the integration test coverage in 07.
+**Status** — 01 through 07 and 09 are fixed. Items 08 and 10 through 13 remain open.
 
 The server matches the entire submitted sequence against generated legal moves
 using ordered source and destination coordinates. Only the matched server path
@@ -32,11 +31,64 @@ part of 11. Atomic removal by player addresses the double-removal case in 06.
   and deadline, replaces the prior connection and returns a fresh session
   snapshot via the caller event. The newest connection holds the seat.
   Old disconnects cannot remove it. No move is replayed.
-- Explicit departure revokes both tokens immediately. The expiry worker
+- Explicit departure revokes the departing player's token immediately. The expiry worker
   checks disconnected seats every second. A late resume fails even before
   the next cleanup pass. Restarting the API clears rooms and sessions.
 - Startup failures retry after 1, 2 and 3 seconds. After startup or automatic
   reconnection attempts are exhausted, Retry starts a new connection.
+
+### Departures and cleanup
+
+| Event | Lobby | Game or rematch screen |
+| --- | --- | --- |
+| Connection drops | Reserve the seat for 30 seconds. | Pause play and reserve the seat for 30 seconds. |
+| Host leaves or times out | Close the room. | Close the room. |
+| Guest leaves or times out | Keep the host and code. Free the guest seat. | Close the room. |
+| Host removes the guest | Free the guest seat. | End the game and return the host to the same lobby. |
+
+Closing a room revokes both tokens. Removing only the guest preserves the
+host's session and any existing host recovery deadline. Both seats expiring
+in the same sweep produces one closure. A repeated cleanup cannot remove
+the same seat again.
+
+Cleanup completes under the room manager lock before either notification.
+Online recipients are notified independently. A removed guest receives
+`Kicked` and clears the local session. The client checks the player ID on
+session-end events and ignores older room snapshots. These revisions cover
+membership updates only. Game revisions remain part of 11.
+
+### Command acknowledgments
+
+The client awaits `invoke` for each command, including session recovery.
+Room, game and session events still carry authoritative state. The result
+acknowledges completion of the server operation and its SignalR sends.
+It does not guarantee that another browser rendered the update.
+
+| Result | Meaning | Client behavior |
+| --- | --- | --- |
+| `success: true` | The command and notification calls completed. | Keep the state received through events. |
+| `success: false` with a rule error such as `RoomFull` | The server rejected the request. | Show a local message. Keep the form values or board. |
+| `SessionExpired` during resume | The seat is unavailable. | Clear the saved session and show the closed-room screen. |
+| `ServerError` | An unexpected exception occurred during execution. | Show a generic failure. Exception details stay in server logs. |
+| `UpdateFailed` | The operation completed but a notification failed. | Refresh to recover state. Never replay a move automatically. |
+| No acknowledgment | The client cannot confirm the outcome. | Recover the session on reconnect or prompt the player to refresh. |
+
+The hub callback interface now contains only server-to-client events.
+Item 08 still tracks verification of the full TypeScript contract.
+
+### SignalR integration tests
+
+Each case starts an isolated API on a temporary loopback port. Independent
+.NET SignalR clients connect over WebSockets and check command replies and
+the order of events received by each player. The suite covers competing joins,
+room permissions, private move options, rejected turns, kicks and concurrent
+departures. A controllable clock lets the real expiry worker handle abandoned
+sessions in the lobby and during play. Recovery tests also check that a late
+disconnect from an old connection leaves the replacement session intact.
+
+Board assertions preserve coordinate order. A complete game compares both
+players' snapshots after each turn and verifies the winner and a host-initiated
+rematch.
 
 ## Critical
 
@@ -74,5 +126,5 @@ part of 11. Atomic removal by player addresses the double-removal case in 06.
 ## Verification
 
 Run `./.dotnet/dotnet test src/checkers-api.tests` from the repository root.
+To run only the integration cases, append `--filter TestCategory=SignalR`.
 For client changes run `npm test` and `npm run build` in `src/checkers-client`.
-Verify hub behavior with distinct connections against an isolated API instance.

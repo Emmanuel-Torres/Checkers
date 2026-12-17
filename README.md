@@ -44,4 +44,7 @@ npm start
 Open http://localhost:3000 in two tabs. Create a room in one tab, then join with its five-character code in the other. Vite proxies SignalR to the API on port 5000. Rooms are stored in memory.
 
 Run `dotnet test src/checkers-api.tests` from the repository root for the backend scenarios.
+Add `--filter TestCategory=SignalR` to run only the SignalR integration tests.
+They start their own API and require local loopback socket access.
+
 Run `npm test` and `npm run build` from the client directory for client tests and a production build.

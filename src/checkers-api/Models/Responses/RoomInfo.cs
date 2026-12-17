@@ -4,6 +4,7 @@ namespace checkers_api.Models.Responses;
 
 public class RoomInfo
 {
+    public long Revision { get; init; }
     public bool IsPaused { get; init; }
     internal IReadOnlyList<string> RecipientIds { get; init; } = [];
     public string RoomId { get; }

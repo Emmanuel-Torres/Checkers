@@ -10,6 +10,7 @@ public class Room
     private readonly Player _roomOwner;
     private Player? _roomGuest;
     private Game? _game;
+    private long _snapshotRevision;
 
     public Room(string roomId, Player roomOwner)
     {
@@ -22,16 +23,18 @@ public class Room
     public Player? RoomGuest => _roomGuest;
     public Game? Game => _game;
 
+    internal long NextSnapshotRevision() => ++_snapshotRevision;
+
     public void JoinRoom(Player guestPlayer)
     {
         if (guestPlayer.PlayerId == _roomOwner.PlayerId)
         {
-            throw new InvalidOperationException("Cannot join room because you are already in the room");
+            throw new CommandRejectedException(CommandError.AlreadyInRoom, "Cannot join room because you are already in the room");
         }
 
         if (_roomGuest is not null)
         {
-            throw new InvalidOperationException("Cannot join room because it is already full");
+            throw new CommandRejectedException(CommandError.RoomFull, "Cannot join room because it is already full");
         }
 
         _roomGuest = guestPlayer;
@@ -41,17 +44,17 @@ public class Room
     {
         if (_roomGuest is null)
         {
-            throw new InvalidOperationException("Cannot start a game with only one player");
+            throw new CommandRejectedException(CommandError.GuestRequired, "Cannot start a game with only one player");
         }
 
         if (requestorId != _roomOwner.PlayerId)
         {
-            throw new InvalidOperationException("Room guest cannot start a game");
+            throw new CommandRejectedException(CommandError.HostOnly, "Room guest cannot start a game");
         }
 
         if (_game is not null && _game.Winner is null)
         {
-            throw new InvalidOperationException("Cannot start a new game while one is already ongoing");
+            throw new CommandRejectedException(CommandError.GameInProgress, "Cannot start a new game while one is already ongoing");
         }
 
         _game = new Game("game", _roomOwner, _roomGuest);
@@ -62,12 +65,12 @@ public class Room
     {
         if (_game is null)
         {
-            throw new InvalidOperationException("Cannot get valid moves because a game has not started");
+            throw new CommandRejectedException(CommandError.GameNotStarted, "Cannot get valid moves because a game has not started");
         }
 
         if (playerId != _roomOwner.PlayerId && playerId != _roomGuest?.PlayerId)
         {
-            throw new InvalidOperationException("Cannot get valid moves because player is not in this room");
+            throw new CommandRejectedException(CommandError.NotInRoom, "Cannot get valid moves because player is not in this room");
         }
 
         return _game.GetValidMoves(playerId, source);
@@ -77,12 +80,12 @@ public class Room
     {
         if (_game is null)
         {
-            throw new InvalidOperationException("Cannot make move because a game has not started");
+            throw new CommandRejectedException(CommandError.GameNotStarted, "Cannot make move because a game has not started");
         }
 
         if (playerId != _roomOwner.PlayerId && playerId != _roomGuest?.PlayerId)
         {
-            throw new InvalidOperationException("Cannot make move because player is not in this room");
+            throw new CommandRejectedException(CommandError.NotInRoom, "Cannot make move because player is not in this room");
         }
 
         _game.MakeMove(playerId, request);
@@ -93,9 +96,14 @@ public class Room
     {
         if (requestorId != _roomOwner.PlayerId)
         {
-            throw new InvalidOperationException("Only room owner can kick guest player from room");
+            throw new CommandRejectedException(CommandError.HostOnly, "Only room owner can kick guest player from room");
         }
 
+        RemoveGuest();
+    }
+
+    internal void RemoveGuest()
+    {
         _roomGuest = null;
         _game = null;
     }

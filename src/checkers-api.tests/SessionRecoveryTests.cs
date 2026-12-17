@@ -1,3 +1,4 @@
+using checkers_api.Models;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
 using checkers_api.Models.Responses;
@@ -34,7 +35,7 @@ public class SessionRecoveryTests
         _rooms.StartGame("a");
         _rooms.MakeMove("a", new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]));
         Assert.That(_rooms.Disconnect("b")!.IsPaused, Is.True);
-        Assert.Throws<InvalidOperationException>(() => _rooms.GetValidMoves("a", new Location(3, 1)));
+        Assert.Throws<CommandRejectedException>(() => _rooms.GetValidMoves("a", new Location(3, 1)));
         _clock.Now = _clock.Now.AddSeconds(29);
         var restored = _rooms.Resume("c", _guest.Token)!;
         Assert.That(restored.Player, Is.SameAs(_guest.Player));
@@ -53,7 +54,7 @@ public class SessionRecoveryTests
         Assert.That(restored.Game, Is.Null);
         Assert.That(_rooms.Disconnect("a"), Is.Null);
         Assert.That(_rooms.Leave("a"), Is.Null);
-        Assert.Throws<InvalidOperationException>(() => _rooms.StartGame("a"));
+        Assert.Throws<CommandRejectedException>(() => _rooms.StartGame("a"));
         Assert.That(_rooms.StartGame("c").NextPlayerTurn, Is.SameAs(_owner.Player));
     }
 
@@ -73,7 +74,7 @@ public class SessionRecoveryTests
         _rooms.Disconnect("b");
         Assert.That(_rooms.Resume("c", _owner.Token)!.Room.IsPaused, Is.True);
         var move = new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]);
-        Assert.Throws<InvalidOperationException>(() => _rooms.MakeMove("c", move));
+        Assert.Throws<CommandRejectedException>(() => _rooms.MakeMove("c", move));
         Assert.That(_rooms.Resume("d", _guest.Token)!.Room.IsPaused, Is.False);
         Assert.That(_rooms.MakeMove("c", move).NextPlayerTurn, Is.SameAs(_guest.Player));
     }
@@ -93,13 +94,15 @@ public class SessionRecoveryTests
         Assert.That(_rooms.PlayerExists("guest"), Is.False);
     }
 
-    [Test]
-    public void TwoDisconnectedPlayersExpireTogether()
+    [TestCase("a", "b")]
+    [TestCase("b", "a")]
+    public void TwoDisconnectedPlayersExpireTogether(string first, string second)
     {
-        _rooms.Disconnect("a");
-        _rooms.Disconnect("b");
+        _rooms.Disconnect(first);
+        _rooms.Disconnect(second);
         _clock.Now = _clock.Now.AddMinutes(1);
         Assert.That(_rooms.ExpireDisconnected().Single().RemainingConnectionId, Is.Null);
+        Assert.That(_rooms.GetRoomInfo("ROOM1"), Is.Null);
         Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
     }
 
@@ -112,5 +115,83 @@ public class SessionRecoveryTests
         Assert.That(_rooms.Resume("d", _owner.Token), Is.Null);
         _clock.Now = _clock.Now.AddMinutes(1);
         Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LobbyGuestDepartureKeepsHostAndFreesSeat(bool timeout)
+    {
+        Departure departure;
+        if (timeout)
+        {
+            _rooms.Disconnect("b");
+            _clock.Now = _clock.Now.AddSeconds(30);
+            departure = _rooms.ExpireDisconnected().Single();
+            Assert.That(departure.ConnectionId, Is.Null);
+        }
+        else
+        {
+            departure = _rooms.Leave("b")!;
+            Assert.That(departure.ConnectionId, Is.EqualTo("b"));
+        }
+
+        Assert.That(departure.RemainingRoom!.RoomGuest, Is.Null);
+        Assert.That(departure.RemainingRoom.IsPaused, Is.False);
+        Assert.That(_rooms.Resume("c", _guest.Token), Is.Null);
+        Assert.That(_rooms.Disconnect("b"), Is.Null);
+        Assert.That(_rooms.Leave("b"), Is.Null);
+        Assert.That(_rooms.Resume("new-host", _owner.Token)!.Room.RoomId, Is.EqualTo("ROOM1"));
+        var replacement = _rooms.JoinRoom("ROOM1", new Player("next", "Next"), "d");
+        Assert.That(replacement.Room.Revision, Is.GreaterThan(departure.RemainingRoom.Revision));
+        Assert.That(_rooms.StartGame("new-host").NextPlayerTurn, Is.SameAs(_owner.Player));
+    }
+
+    [Test]
+    public void HostCanRecoverWhenGuestExpiredBeforeTheSweep()
+    {
+        _rooms.Disconnect("b");
+        _clock.Now = _clock.Now.AddSeconds(10);
+        _rooms.Disconnect("a");
+        _clock.Now = _clock.Now.AddSeconds(20);
+        var recovered = _rooms.Resume("c", _owner.Token)!;
+        Assert.That(recovered.Room.RoomGuest, Is.Null);
+        Assert.That(recovered.Room.IsPaused, Is.False);
+        Assert.That(_rooms.Resume("d", _guest.Token), Is.Null);
+        Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
+    }
+
+    [TestCase("a")]
+    [TestCase("b")]
+    public void GameTimeoutRevokesBothTokensAndSkipsTheDisconnectedPlayer(string connection)
+    {
+        _rooms.StartGame("a");
+        _rooms.Disconnect(connection);
+        _clock.Now = _clock.Now.AddSeconds(29);
+        Assert.That(_rooms.Disconnect(connection), Is.Null);
+        _clock.Now = _clock.Now.AddSeconds(1);
+        var departure = _rooms.ExpireDisconnected().Single();
+        Assert.That(departure.ConnectionId, Is.Null);
+        Assert.That(departure.RemainingConnectionId, Is.EqualTo(connection == "a" ? "b" : "a"));
+        Assert.That(departure.RemainingRoom, Is.Null);
+        Assert.That(_rooms.Resume("c", _owner.Token), Is.Null);
+        Assert.That(_rooms.Resume("d", _guest.Token), Is.Null);
+        Assert.That(_rooms.GetRoomInfo("ROOM1"), Is.Null);
+    }
+
+    [Test]
+    public void OfflineKickCannotExpireTheReplacementGuest()
+    {
+        _rooms.StartGame("a");
+        _rooms.Disconnect("b");
+        var departure = _rooms.KickGuestPlayer("a");
+        Assert.That(departure.ConnectionId, Is.Null);
+        Assert.That(departure.RemainingRoom!.RoomGuest, Is.Null);
+        Assert.That(_rooms.Resume("c", _guest.Token), Is.Null);
+        Assert.Throws<CommandRejectedException>(() => _rooms.KickGuestPlayer("a"));
+        _rooms.JoinRoom("ROOM1", new Player("replacement", "Guest"), "d");
+        _rooms.StartGame("a");
+        _clock.Now = _clock.Now.AddMinutes(1);
+        Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
+        Assert.That(_rooms.GetRoomInfo("ROOM1")!.RoomGuest!.PlayerId, Is.EqualTo("replacement"));
     }
 }

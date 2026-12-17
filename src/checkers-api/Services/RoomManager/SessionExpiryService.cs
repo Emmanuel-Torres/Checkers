@@ -13,15 +13,13 @@ public sealed class SessionExpiryService(IRoomManager rooms, IHubContext<Checker
         {
             foreach (var departure in rooms.ExpireDisconnected())
             {
-                if (departure.RemainingConnectionId is not { } connection)
-                    continue;
                 try
                 {
-                    await hub.Clients.Client(connection).SendPlayerDisconnectedAsync(departure.Player, false);
+                    await hub.Clients.NotifyDepartureAsync(departure);
                 }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "Could not notify remaining player of room expiry");
+                    logger.LogWarning(ex, "Could not notify remaining player of session expiry");
                 }
             }
         }

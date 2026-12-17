@@ -1,3 +1,4 @@
+using checkers_api.Models;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
 using checkers_api.Services;
@@ -54,20 +55,44 @@ public class RoomConcurrencyTests
         Assert.That(manager.GetRoomInfo("ROOM2")!.RoomGuest, Is.EqualTo(results[1] ? Guest : null));
     }
 
-    [Test]
-    public async Task ConcurrentDeparturesRemoveMembershipOnce()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ConcurrentDeparturesCloseTheRoomOnce(bool started)
     {
         var manager = CreateManager();
         manager.CreateRoom(Host, "ROOM1");
         manager.JoinRoom("ROOM1", Guest);
+        if (started)
+            manager.StartGame(Host.PlayerId);
+
         var removals = await Race(
             () => manager.Leave(Host.PlayerId),
             () => manager.Leave(Guest.PlayerId));
 
-        Assert.That(removals.Count(room => room is not null), Is.EqualTo(1));
+        // A lobby guest may vacate their seat just before the host closes the room.
+        Assert.That(removals.Count(result => result is { RemainingRoom: null }), Is.EqualTo(1));
+        if (started)
+            Assert.That(removals.Count(result => result is not null), Is.EqualTo(1));
         Assert.That(manager.GetRoomInfo("ROOM1"), Is.Null);
         Assert.That(manager.PlayerExists(Host.PlayerId), Is.False);
         Assert.That(manager.PlayerExists(Guest.PlayerId), Is.False);
+    }
+
+    [Test]
+    public async Task GuestLeaveRacingKickFreesOnlyOneSeat()
+    {
+        var manager = CreateManager();
+        manager.CreateRoom(Host, "ROOM1");
+        var guest = manager.JoinRoom("ROOM1", Guest);
+        var results = await Race(
+            () => manager.Leave(Guest.PlayerId) is not null,
+            () => TryAction(() => manager.KickGuestPlayer(Host.PlayerId)));
+
+        Assert.That(results.Count(changed => changed), Is.EqualTo(1));
+        Assert.That(manager.GetRoomInfo("ROOM1")!.RoomGuest, Is.Null);
+        Assert.That(manager.Resume("new", guest.Token), Is.Null);
+        Assert.That(manager.Disconnect(Guest.PlayerId), Is.Null);
+        Assert.That(manager.GetRoomIdByPlayerId(Host.PlayerId), Is.EqualTo("ROOM1"));
     }
 
     [Test]
@@ -94,7 +119,7 @@ public class RoomConcurrencyTests
             action();
             return true;
         }
-        catch (InvalidOperationException)
+        catch (CommandRejectedException)
         {
             return false;
         }

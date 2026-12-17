@@ -16,7 +16,7 @@ public interface IRoomManager
     public GameInfo StartGame(string connectionId);
     public IEnumerable<ValidMove> GetValidMoves(string connectionId, Location source);
     public GameInfo MakeMove(string connectionId, MoveRequest request);
-    public (RoomInfo roomInfo, Player? kickedPlayer) KickGuestPlayer(string connectionId);
+    public Departure KickGuestPlayer(string connectionId);
     public RoomInfo? GetRoomInfo(string roomId);
     public bool PlayerExists(string playerId);
     public string? GetRoomIdByPlayerId(string playerId);

@@ -11,7 +11,7 @@ export default class HubMethods {
     static sendRoomInfo = "SendRoomInfoAsync";
     static sendGameInfo = "SendGameInfoAsync";
     static sendValidMoves = "SendValidMovesAsync";
-    static sendPlayerDisconnected = "SendPlayerDisconnectedAsync";
+    static sendSessionEnded = "SendSessionEndedAsync";
     // static moveSuccessful = "MoveSuccessfulAsync";
     // static gameOver = "GameOverAsync";
     // static sendMessage = "SendMessageAsync";

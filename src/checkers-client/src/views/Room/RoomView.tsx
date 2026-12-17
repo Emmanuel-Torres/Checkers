@@ -18,6 +18,7 @@ export default function RoomView() {
             reconnecting: { title: "Reconnecting", message: "Trying to restore your connection" },
             offline: { title: "Offline", message: "Check your connection and try again.", label: "Retry", action: room.retry },
             expired: { title: "Room closed", message: "Your previous session is no longer available.", label: "Continue", action: room.dismiss },
+            kicked: { title: "Removed", message: "The host removed you from the room.", label: "Continue", action: room.dismiss },
             ended: { title: "Room closed", message: "Your opponent left or lost connection.", label: "Continue", action: room.dismiss },
         };
         const screen = screens[room.status];
@@ -34,7 +35,8 @@ export default function RoomView() {
     }
 
     if (!roomInfo) {
-        return <JoinView onCreateRoom={room.createRoom} onJoinRoom={room.joinRoom} />;
+        return <JoinView onCreateRoom={room.createRoom} onJoinRoom={room.joinRoom}
+            error={room.error} clearError={room.clearError} submitting={room.submitting} />;
     }
 
     let view;
@@ -53,11 +55,15 @@ export default function RoomView() {
 
     return <>
         {view}
-        {roomInfo.isPaused && <OpponentPausedDialog onLeave={exitGame} />}
+        {roomInfo.isPaused ? <OpponentPausedDialog onLeave={exitGame} error={room.error} /> :
+            room.error && <div className={styles.error} role="alert">
+                {room.error}
+                <button onClick={room.clearError} aria-label="Dismiss error">×</button>
+            </div>}
     </>;
 }
 
-function OpponentPausedDialog({ onLeave }: { onLeave: () => void }) {
+function OpponentPausedDialog({ onLeave, error }: { onLeave: () => void; error?: string }) {
     const ref = useRef<HTMLDialogElement>(null);
 
     useEffect(() => {
@@ -71,6 +77,7 @@ function OpponentPausedDialog({ onLeave }: { onLeave: () => void }) {
             aria-describedby="pause-message" onCancel={event => event.preventDefault()}>
             <h2 id="pause-title" tabIndex={-1}>Room paused</h2>
             <p id="pause-message">Waiting up to 30 seconds for your opponent to reconnect.</p>
+            {error && <p role="alert">{error}</p>}
             <button type="button" onClick={onLeave}>Leave room</button>
         </dialog>
     );
