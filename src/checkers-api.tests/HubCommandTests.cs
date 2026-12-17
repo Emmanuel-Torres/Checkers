@@ -79,12 +79,12 @@ public class HubCommandTests
         using var host = Hub("a");
         using var guest = Hub("b");
         Assert.That((await guest.StartGameAsync()).ErrorCode, Is.EqualTo(CommandError.HostOnly));
-        _rooms.StartGame("a");
-        Assert.That((await guest.MakeMoveAsync([])).ErrorCode, Is.EqualTo(CommandError.NotYourTurn));
-        Assert.That((await host.MakeMoveAsync([])).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
+        var initial = _rooms.StartGame("a");
+        Assert.That((await guest.MakeMoveAsync(new(initial.GameId, initial.Revision, []))).ErrorCode, Is.EqualTo(CommandError.NotYourTurn));
+        Assert.That((await host.MakeMoveAsync(new(initial.GameId, initial.Revision, []))).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
         Assert.That((await host.GetValidMovesAsync(new Location(-1, 0))).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
         _callbacks.VerifyNoOtherCalls();
-        Assert.That((await host.MakeMoveAsync([new Move(new(2, 0), new(3, 1))])).Success, Is.True);
+        Assert.That((await host.MakeMoveAsync(new(initial.GameId, initial.Revision, [new Move(new(2, 0), new(3, 1))]))).Success, Is.True);
         _callbacks.Verify(c => c.SendGameInfoAsync(It.IsAny<GameInfo>()), Times.Once);
     }
 
@@ -123,14 +123,14 @@ public class HubCommandTests
     public async Task FailedBroadcastDistinguishesCommittedMoveFromRejection()
     {
         FillRoom();
-        _rooms.StartGame("a");
+        var initial = _rooms.StartGame("a");
         var error = new IOException();
         _callbacks.Setup(c => c.SendGameInfoAsync(It.IsAny<GameInfo>())).ThrowsAsync(error);
         using var host = Hub("a");
-        var result = await host.MakeMoveAsync([new Move(new(2, 0), new(3, 1))]);
+        var result = await host.MakeMoveAsync(new(initial.GameId, initial.Revision, [new Move(new(2, 0), new(3, 1))]));
         Assert.That(result.ErrorCode, Is.EqualTo(CommandError.UpdateFailed));
         AssertCommandLog(LogLevel.Warning, nameof(CheckersHub.MakeMoveAsync), error);
-        Assert.That(_rooms.GetValidMoves("b", new Location(5, 1)), Is.Not.Empty);
+        Assert.That(_rooms.GetValidMoves("b", new Location(5, 1)).Choices, Is.Not.Empty);
     }
 
     [Test]

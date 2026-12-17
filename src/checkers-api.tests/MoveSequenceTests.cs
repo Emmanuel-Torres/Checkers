@@ -1,7 +1,6 @@
 using checkers_api.Models;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
-using checkers_api.Models.Requests;
 using NUnit.Framework;
 
 namespace checkers_api.tests;
@@ -26,7 +25,7 @@ public class MoveSequenceTests
         var turn = game.CurrentTurn;
         var winner = game.Winner;
 
-        Assert.Throws<CommandRejectedException>(() => game.MakeMove(turn.PlayerId, new MoveRequest(moves)));
+        Assert.Throws<CommandRejectedException>(() => game.MakeMove(turn.PlayerId, moves));
         Assert.That(game.Board.SelectMany(row => row).Select(piece => piece?.ToString()), Is.EqualTo(before));
         Assert.That(game.CurrentTurn, Is.SameAs(turn));
         Assert.That(game.Winner, Is.SameAs(winner));
@@ -63,7 +62,7 @@ public class MoveSequenceTests
     public void FinishedGameCannotBeReopenedByEmptyTurn()
     {
         var game = CreateGame((2, 0, "A"), (3, 1, "B"));
-        game.MakeMove("A", new MoveRequest([Step(2, 0, 4, 2)]));
+        game.MakeMove("A", [Step(2, 0, 4, 2)]);
         Assert.That(game.Winner?.PlayerId, Is.EqualTo("A"));
         AssertRejected(game);
         AssertRejected(game, Step(3, 1, 2, 0));
@@ -74,9 +73,9 @@ public class MoveSequenceTests
     {
         var game = CreateGame((2, 2, "A"), (3, 1, "B"), (3, 3, "B"), (5, 1, "B"), (5, 3, "B"));
         game.Board[2][2]!.KingPiece();
-        game.MakeMove("A", new MoveRequest([
+        game.MakeMove("A", [
             Step(2, 2, 4, 0), Step(4, 0, 6, 2), Step(6, 2, 4, 4), Step(4, 4, 2, 2)
-        ]));
+        ]);
         Assert.That(game.Board[2][2]?.State, Is.EqualTo(PieceState.King));
         Assert.That(game.Board.SelectMany(row => row).Count(piece => piece != null), Is.EqualTo(1));
         Assert.That(game.Winner?.PlayerId, Is.EqualTo("A"));
@@ -87,15 +86,46 @@ public class MoveSequenceTests
     {
         var game = CreateGame((5, 1, "A"), (1, 1, "B"), (0, 0, "B"), (0, 2, "A"));
         game.Board[0][0]!.KingPiece();
-        game.MakeMove("A", new MoveRequest([Step(5, 1, 6, 2)]));
+        game.MakeMove("A", [Step(5, 1, 6, 2)]);
         Assert.That(game.Winner?.PlayerId, Is.EqualTo("A"));
+    }
+
+    [Test]
+    public void SixKingLoopsOfferThreeOutcomesButEveryDirectionRemainsLegal()
+    {
+        Game Position()
+        {
+            var game = CreateGame((5, 3, "A"), (2, 2, "B"), (2, 4, "B"), (4, 2, "B"),
+                (4, 4, "B"), (4, 6, "B"), (6, 4, "B"), (6, 6, "B"));
+            game.Board[5][3]!.KingPiece();
+            return game;
+        }
+
+        var game = Position();
+        var start = new Location(5, 3);
+        var legal = game.GetValidMoves("A", start).Where(m => m.Destination == start).ToArray();
+        var choices = game.GetMoveOptions("A", start).Where(m => m.Destination == start).ToArray();
+        Assert.That(legal, Has.Length.EqualTo(6));
+        Assert.That(choices.Select(m => m.MoveSequence.Count()), Is.EquivalentTo(new[] { 4, 4, 6 }));
+
+        string Outcome(IEnumerable<Move> path)
+        {
+            var copy = Position();
+            copy.MakeMove("A", path);
+            return string.Join(",", copy.Board.SelectMany(row => row).Select(p => p?.ToString()));
+        }
+
+        Assert.That(choices.Select(m => Outcome(m.MoveSequence)),
+            Is.EquivalentTo(legal.Select(m => Outcome(m.MoveSequence)).Distinct()));
     }
 
     [Test]
     public void DistinctPathsToSameSquareCaptureOnlyRequestedPieces()
     {
         var game = CreateGame((2, 2, "A"), (3, 1, "B"), (3, 3, "B"), (5, 1, "B"), (5, 3, "B"));
-        game.MakeMove("A", new MoveRequest([Step(2, 2, 4, 0), Step(4, 0, 6, 2)]));
+        Assert.That(game.GetMoveOptions("A", new Location(2, 2))
+            .Count(m => m.Destination == new Location(6, 2)), Is.EqualTo(2));
+        game.MakeMove("A", [Step(2, 2, 4, 0), Step(4, 0, 6, 2)]);
         Assert.That(game.Board[6][2]?.OwnerId, Is.EqualTo("A"));
         Assert.That(game.Board[3][1], Is.Null);
         Assert.That(game.Board[5][1], Is.Null);

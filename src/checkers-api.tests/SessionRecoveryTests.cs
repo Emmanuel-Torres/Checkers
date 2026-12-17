@@ -32,8 +32,8 @@ public class SessionRecoveryTests
     [Test]
     public void ResumeRestoresSamePlayerBoardAndTurn()
     {
-        _rooms.StartGame("a");
-        _rooms.MakeMove("a", new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]));
+        var initial = _rooms.StartGame("a");
+        _rooms.MakeMove("a", new MoveRequest(initial.GameId, initial.Revision, [new Move(new Location(2, 0), new Location(3, 1))]));
         Assert.That(_rooms.Disconnect("b")!.IsPaused, Is.True);
         Assert.Throws<CommandRejectedException>(() => _rooms.GetValidMoves("a", new Location(3, 1)));
         _clock.Now = _clock.Now.AddSeconds(29);
@@ -42,7 +42,7 @@ public class SessionRecoveryTests
         Assert.That(restored.Room.IsPaused, Is.False);
         Assert.That(restored.Game!.NextPlayerTurn, Is.SameAs(_guest.Player));
         Assert.That(restored.Game.Board[3][1]?.OwnerId, Is.EqualTo("host"));
-        Assert.That(_rooms.GetValidMoves("c", new Location(5, 1)), Is.Not.Empty);
+        Assert.That(_rooms.GetValidMoves("c", new Location(5, 1)).Choices, Is.Not.Empty);
         _clock.Now = _clock.Now.AddSeconds(10);
         Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
     }
@@ -69,11 +69,11 @@ public class SessionRecoveryTests
     [Test]
     public void PausedRoomRejectsMovesUntilBothPlayersResume()
     {
-        _rooms.StartGame("a");
+        var initial = _rooms.StartGame("a");
         _rooms.Disconnect("a");
         _rooms.Disconnect("b");
         Assert.That(_rooms.Resume("c", _owner.Token)!.Room.IsPaused, Is.True);
-        var move = new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]);
+        var move = new MoveRequest(initial.GameId, initial.Revision, [new Move(new Location(2, 0), new Location(3, 1))]);
         Assert.Throws<CommandRejectedException>(() => _rooms.MakeMove("c", move));
         Assert.That(_rooms.Resume("d", _guest.Token)!.Room.IsPaused, Is.False);
         Assert.That(_rooms.MakeMove("c", move).NextPlayerTurn, Is.SameAs(_guest.Player));

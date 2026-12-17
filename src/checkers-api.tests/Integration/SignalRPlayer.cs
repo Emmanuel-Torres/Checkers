@@ -9,10 +9,9 @@ using NUnit.Framework;
 namespace checkers_api.tests.Integration;
 
 // Model the JSON received by a client, including the string values of error codes and reasons.
-internal sealed record Reply(bool Success, string? ErrorCode);
+internal sealed record Reply(bool Success, string? ErrorCode, JsonElement? CurrentGame = null);
 internal sealed record Session(string Token, Player Player, RoomInfo Room, JsonElement? Game);
 internal sealed record Ended(string PlayerId, string Reason);
-internal sealed record MoveOptions(Location Source, ValidMove[] Choices);
 
 internal sealed class SignalRPlayer : IAsyncDisposable
 {
@@ -32,7 +31,7 @@ internal sealed class SignalRPlayer : IAsyncDisposable
         _connection.On<Session>("SendSessionAsync", Enqueue);
         _connection.On<RoomInfo>("SendRoomInfoAsync", Enqueue);
         _connection.On<JsonElement>("SendGameInfoAsync", game => Enqueue(game));
-        _connection.On<Location, ValidMove[]>("SendValidMovesAsync", (source, moves) => Enqueue(new MoveOptions(source, moves)));
+        _connection.On<MoveOptions>("SendValidMovesAsync", Enqueue);
         _connection.On<string, string>("SendSessionEndedAsync", (id, reason) => Enqueue(new Ended(id, reason)));
         _connection.Closed += error =>
         {
@@ -79,7 +78,9 @@ internal sealed class SignalRPlayer : IAsyncDisposable
     public async Task RejectAsync(string code, string method, params object?[] args)
     {
         var reply = await InvokeAsync(method, args);
-        Assert.That(reply, Is.EqualTo(new Reply(false, code)), $"{_name} calling {method}");
+        Assert.That(reply.Success, Is.False, $"{_name} calling {method}");
+        Assert.That(reply.ErrorCode, Is.EqualTo(code));
+        Assert.That(reply.CurrentGame.HasValue, Is.EqualTo(code == "StaleMove"));
     }
 
     public async Task<Session> CreateAsync()
@@ -100,7 +101,18 @@ internal sealed class SignalRPlayer : IAsyncDisposable
         return await NextAsync<Session>();
     }
 
-    public Task MoveAsync(Move[] moves) => AcceptAsync("MakeMoveAsync", (object)moves);
+    public static object Submission(JsonElement game, object? moves) => new
+    {
+        gameId = game.GetProperty("gameId").GetString(),
+        revision = game.GetProperty("revision").GetInt64(),
+        moves
+    };
+
+    public Task MoveAsync(JsonElement game, Move[] moves) => AcceptAsync("MakeMoveAsync", Submission(game, moves));
+
+    public Task RejectMoveAsync(string code, JsonElement game, object? moves) =>
+        RejectAsync(code, "MakeMoveAsync", Submission(game, moves));
+
     public Task DisconnectAsync() => _connection.StopAsync().WaitAsync(Timeout);
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 }

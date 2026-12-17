@@ -63,7 +63,7 @@ public class Room
         return new GameInfo(_roomId, _game, GameRevision);
     }
 
-    public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
+    public MoveOptions GetValidMoves(string playerId, Location source)
     {
         if (_game is null)
         {
@@ -75,7 +75,7 @@ public class Room
             throw new CommandRejectedException(CommandError.NotInRoom, "Cannot get valid moves because player is not in this room");
         }
 
-        return _game.GetValidMoves(playerId, source);
+        return new MoveOptions(_game.Id, GameRevision, source, _game.GetMoveOptions(playerId, source).ToArray());
     }
 
     public GameInfo MakeMove(string playerId, MoveRequest request)
@@ -90,7 +90,16 @@ public class Room
             throw new CommandRejectedException(CommandError.NotInRoom, "Cannot make move because player is not in this room");
         }
 
-        _game.MakeMove(playerId, request);
+        // The manager holds the room lock through this check and the entire turn.
+        if (request is null || string.IsNullOrEmpty(request.GameId) || request.Revision <= 0)
+            throw new CommandRejectedException(CommandError.InvalidMove, "Missing board version");
+        if (request.GameId != _game.Id || request.Revision != GameRevision)
+            throw new CommandRejectedException(CommandError.StaleMove, "The board has changed")
+            {
+                CurrentGame = new GameInfo(_roomId, _game, GameRevision)
+            };
+
+        _game.MakeMove(playerId, request.Moves);
         GameRevision = NextSnapshotRevision();
         return new GameInfo(_roomId, _game, GameRevision);
     }

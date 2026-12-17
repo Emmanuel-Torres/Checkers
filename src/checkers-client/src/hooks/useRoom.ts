@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import Location from "../models/game/location";
 import Move from "../models/game/move";
 import { commandMessage } from "../models/helper/commandResult";
-import { command, listen, type Commands } from "../models/helper/hub-methods";
-import { acceptGame, type Membership } from "../models/game/gameUpdates";
+import { command, listen, type Commands, type MoveOptions } from "../models/helper/hub-methods";
+import { acceptGame, optionsForBoard, type Membership } from "../models/game/gameUpdates";
 import RoomInfo from "../models/room/roomInfo";
 import GameInfo from "../models/game/gameInfo";
 import Player from "../models/game/player";
-import ValidMove from "../models/game/validMove";
 
 type Status = "connecting" | "ready" | "reconnecting" | "offline" | "expired" | "ended" | "kicked";
 const sessionKey = "checkers.recovery";
@@ -31,7 +30,7 @@ export default function useRoom() {
     const [player, setPlayer] = useState<Player>();
     const [roomInfo, setRoomInfo] = useState<RoomInfo>();
     const [gameInfo, setGameInfo] = useState<GameInfo>();
-    const [validMoves, setValidMoves] = useState<ValidMove[]>([]);
+    const [moveOptions, setMoveOptions] = useState<MoveOptions>();
 
     function remember(value: string | null) {
         token.current = value;
@@ -48,7 +47,7 @@ export default function useRoom() {
         setPlayer(undefined);
         setRoomInfo(undefined);
         setGameInfo(undefined);
-        setValidMoves([]);
+        setMoveOptions(undefined);
         setStatus(next);
     }
 
@@ -72,7 +71,7 @@ export default function useRoom() {
             setPlayer(session.player);
             setRoomInfo(session.room);
             setGameInfo(session.game ?? undefined);
-            setValidMoves([]);
+            setMoveOptions(undefined);
             setStatus("ready");
         });
         listen(hub, "SendRoomInfoAsync", (room) => {
@@ -88,16 +87,16 @@ export default function useRoom() {
             active.room = room;
             setError(undefined);
             setRoomInfo(room);
-            setValidMoves([]);
+            setMoveOptions(undefined);
         });
         listen(hub, "SendGameInfoAsync", (game) => {
             if (disposed || !acceptGame(membership.current, game)) return;
             setError(undefined);
             setGameInfo(game);
-            setValidMoves([]);
+            setMoveOptions(undefined);
         });
-        listen(hub, "SendValidMovesAsync", (_source, moves) => {
-            if (!disposed) setValidMoves(moves);
+        listen(hub, "SendValidMovesAsync", options => {
+            if (!disposed) setMoveOptions(options);
         });
         listen(hub, "SendSessionEndedAsync", (playerId, reason) => {
             if (disposed || membership.current?.playerId !== playerId) return;
@@ -123,7 +122,7 @@ export default function useRoom() {
 
         hub.onreconnecting(() => {
             if (disposed) return;
-            setValidMoves([]);
+            setMoveOptions(undefined);
             setStatus("reconnecting");
         });
         hub.onreconnected(restore);
@@ -176,7 +175,11 @@ export default function useRoom() {
                 clearRoom("ready");
                 return;
             }
-            if (method === "MakeMoveAsync" || method === "GetValidMovesAsync") setValidMoves([]);
+            if (result.errorCode === "StaleMove" && result.currentGame) {
+                // A newer broadcast may already have arrived while we waited for the reply.
+                if (acceptGame(membership.current, result.currentGame)) setGameInfo(result.currentGame);
+            }
+            if (method === "MakeMoveAsync" || method === "GetValidMovesAsync") setMoveOptions(undefined);
             setError(commandMessage(result.errorCode));
         } catch {
             // A lost acknowledgment leaves the outcome unknown. Never replay a command.
@@ -188,16 +191,21 @@ export default function useRoom() {
         }
     };
 
+    // Keep the click handler and displayed choices bound to the same server response.
+    const options = optionsForBoard(gameInfo, moveOptions);
     return {
         error, submitting, clearError: () => setError(undefined),
         status, retry: () => setAttempt(n => n + 1), dismiss: () => setStatus("ready"),
         player, isRoomOwner: !!player && player.playerId === roomInfo?.roomOwner.playerId,
-        roomInfo, gameInfo, validMoves,
+        roomInfo, gameInfo, validMoves: options?.choices ?? [],
         createRoom: (name: string) => invoke("CreateRoomAsync", name, null),
         joinRoom: (roomId: string, name: string) => invoke("JoinRoomAsync", roomId, name),
         startGame: () => invoke("StartGameAsync"),
         getValidMoves: (source: Location) => invoke("GetValidMovesAsync", source),
-        makeMove: (moves: Move[]) => invoke("MakeMoveAsync", moves),
+        makeMove: (moves: Move[]) => {
+            if (!options) return;
+            return invoke("MakeMoveAsync", { gameId: options.gameId, revision: options.revision, moves });
+        },
         exitGame: () => invoke("LeaveRoomAsync"),
     };
 }

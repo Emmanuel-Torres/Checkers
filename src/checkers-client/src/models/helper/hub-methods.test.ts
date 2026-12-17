@@ -50,18 +50,24 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         const source = { row: 2, column: 0 };
         const choices = next(host, "SendValidMovesAsync");
         expect(await command(host, "GetValidMovesAsync", source)).toEqual(ok);
-        const [origin, moves] = await choices;
+        const [{ gameId, revision, source: origin, choices: moves }] = await choices;
         expect(origin).toEqual(source);
+        expect(gameId).toEqual(game.gameId);
+        expect(revision).toEqual(game.revision);
         const destination = { row: 3, column: 1 };
         expect(moves).toEqual([{ destination, moveSequence: [{ source, destination }] }]);
 
         const moved = next(guest, "SendGameInfoAsync");
-        expect(await command(host, "MakeMoveAsync", moves[0].moveSequence)).toEqual(ok);
+        const request = { gameId, revision, moves: moves[0].moveSequence };
+        expect(await command(host, "MakeMoveAsync", request)).toEqual(ok);
         const [turn] = await moved;
         expect(turn.board[2][0]).toBeNull();
         expect(turn.board[3][1]).toEqual(game.board[2][0]);
         expect(turn.revision).toBeGreaterThan(game.revision);
         expect(turn.nextPlayerTurn).toEqual(visitor.player);
+        expect(await command(host, "MakeMoveAsync", request)).toEqual({
+            success: false, errorCode: "StaleMove", currentGame: turn,
+        });
         const resumed = next(guest, "SendSessionAsync");
         const reconnected = next(host, "SendRoomInfoAsync");
         expect(await command(guest, "ResumeSessionAsync", visitor.token)).toEqual(ok);

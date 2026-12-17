@@ -23,3 +23,16 @@
   outline: 2px solid var(--orchid);
   outline-offset: -2px;
 }
+
+.square { position: relative; }
+.square[data-captured=true] img { opacity: .35; }
+.return {
+  position: absolute;
+  left: -6%;
+  top: -9%;
+  width: 53%;
+  background: var(--lavender);
+  fill: var(--ink);
+  box-shadow: .6cqw .6cqw var(--violet);
+  z-index: 1;
+}

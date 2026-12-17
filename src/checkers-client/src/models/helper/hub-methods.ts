@@ -10,12 +10,16 @@ import type { CommandResult } from "./commandResult";
 export type Session = { token: string; player: Player; room: RoomInfo; game: GameInfo | null };
 export type SessionEndReason = "Left" | "OpponentLeft" | "Kicked" | "Replaced";
 
+type BoardVersion = Pick<GameInfo, "gameId" | "revision">;
+export type MoveOptions = BoardVersion & { source: Location; choices: ValidMove[] };
+export type MoveRequest = BoardVersion & { moves: Move[] };
+
 export type Commands = {
     CreateRoomAsync: [name: string, options: null];
     JoinRoomAsync: [roomId: string, name: string];
     ResumeSessionAsync: [token: string];
     StartGameAsync: [];
-    MakeMoveAsync: [moves: Move[]];
+    MakeMoveAsync: [request: MoveRequest];
     GetValidMovesAsync: [source: Location];
     LeaveRoomAsync: [];
     KickGuestPlayer: [];
@@ -25,7 +29,7 @@ export type Events = {
     SendSessionAsync: [session: Session];
     SendRoomInfoAsync: [room: RoomInfo];
     SendGameInfoAsync: [game: GameInfo];
-    SendValidMovesAsync: [source: Location, moves: ValidMove[]];
+    SendValidMovesAsync: [options: MoveOptions];
     SendSessionEndedAsync: [playerId: string, reason: SessionEndReason];
 };
 

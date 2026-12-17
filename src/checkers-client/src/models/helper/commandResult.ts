@@ -1,4 +1,6 @@
-export type CommandResult = { success: boolean; errorCode: string | null };
+import type GameInfo from "../game/gameInfo";
+
+export type CommandResult = { success: boolean; errorCode: string | null; currentGame?: GameInfo };
 
 const messages: Record<string, string> = {
     RoomNotFound: "Room not found. Check the code.",
@@ -13,6 +15,7 @@ const messages: Record<string, string> = {
     GameNotStarted: "Wait for the game to start.",
     GameOver: "The game has ended.",
     NotYourTurn: "Wait for your turn.",
+    StaleMove: "Board changed. Choose again.",
     InvalidMove: "Choose a valid move.",
     InvalidName: "Use 1–20 characters for your name.",
     InvalidRoomCode: "Use 5 letters or digits.",

@@ -69,10 +69,10 @@ public class CheckersHub : Hub<ICheckersHub>
                 throw new CommandRejectedException(CommandError.InvalidMove, "Invalid board position");
 
             return _roomManager.GetValidMoves(Context.ConnectionId, source);
-        }, moves => Clients.Caller.SendValidMovesAsync(source, moves));
+        }, Clients.Caller.SendValidMovesAsync);
 
-    public Task<CommandResult> MakeMoveAsync(IEnumerable<Move> moves) =>
-        ExecuteAsync(() => _roomManager.MakeMove(Context.ConnectionId, new MoveRequest(moves)), SendGameAsync);
+    public Task<CommandResult> MakeMoveAsync(MoveRequest request) =>
+        ExecuteAsync(() => _roomManager.MakeMove(Context.ConnectionId, request), SendGameAsync);
 
     public Task<CommandResult> LeaveRoomAsync() =>
         ExecuteAsync(() => _roomManager.Leave(Context.ConnectionId)
@@ -114,7 +114,7 @@ public class CheckersHub : Hub<ICheckersHub>
         }
         catch (CommandRejectedException ex)
         {
-            return new CommandResult(ex.Code);
+            return new CommandResult(ex.Code) { CurrentGame = ex.CurrentGame };
         }
         catch (Exception ex)
         {

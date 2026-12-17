@@ -133,14 +133,14 @@ public class RoomConcurrencyTests
         manager.CreateRoom(Host, "ROOM1");
         manager.JoinRoom("ROOM1", Guest);
         var initial = manager.StartGame(Host.PlayerId);
-        var request = new MoveRequest([new Move(new Location(2, 0), new Location(3, 1))]);
+        var request = new MoveRequest(initial.GameId, initial.Revision, [new Move(new Location(2, 0), new Location(3, 1))]);
         bool MoveOnce() => TryAction(() => manager.MakeMove(Host.PlayerId, request));
 
         var results = await Race(MoveOnce, MoveOnce);
         Assert.That(results.Count(success => success), Is.EqualTo(1));
         Assert.That(initial.Board[2][0]?.OwnerId, Is.EqualTo(Host.PlayerId));
         Assert.That(initial.Board[3][1], Is.Null);
-        Assert.That(manager.GetValidMoves(Guest.PlayerId, new Location(5, 1)), Is.Not.Empty);
+        Assert.That(manager.GetValidMoves(Guest.PlayerId, new Location(5, 1)).Choices, Is.Not.Empty);
     }
 
     private static bool TryAction(Action action)

@@ -1,3 +1,5 @@
+using checkers_api.Models.Responses;
+
 namespace checkers_api.Models;
 
 // These names are serialized by the SignalR JSON protocol. Keep them stable.
@@ -16,6 +18,7 @@ public enum CommandError
     GameOver,
     NotYourTurn,
     InvalidMove,
+    StaleMove,
     InvalidName,
     InvalidRoomCode,
     RateLimited,
@@ -28,4 +31,5 @@ public sealed class CommandRejectedException(CommandError code, string message)
     : InvalidOperationException(message)
 {
     public CommandError Code { get; } = code;
+    public GameInfo? CurrentGame { get; init; }
 }

@@ -69,6 +69,24 @@ hide an in-flight board update. Recovery and guest changes establish a new
 minimum revision for incoming boards. Duplicate and older turns are ignored,
 including turns from a previous match.
 
+### Move submissions
+
+The server returns `SendValidMovesAsync({ gameId, revision, source, choices })`.
+The client shows choices only for the displayed game and board revision.
+It sends `MakeMoveAsync({ gameId, revision, moves })` with the version from
+those choices. A resumed game retains its board revision even when the
+room membership revision changes.
+
+The room checks both values under the same lock as turn validation and
+execution. A delayed move can still be legal two turns later or on the
+opening board of a rematch. A version mismatch returns `StaleMove` and
+`currentGame` to the caller alone. It leaves the turn and revision unchanged.
+The client clears the choices, accepts the snapshot only if newer and
+asks the player to choose again. It never resubmits automatically.
+
+Deploy the API and client together. Older clients using the array-only
+move format need a page reload after deployment.
+
 ### Limits and room allocation
 
 Names must contain non-whitespace text, contain no control characters and

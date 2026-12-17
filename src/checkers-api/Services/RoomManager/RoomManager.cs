@@ -221,12 +221,12 @@ public class RoomManager : IRoomManager
         }
     }
 
-    public IEnumerable<ValidMove> GetValidMoves(string connectionId, Location source)
+    public MoveOptions GetValidMoves(string connectionId, Location source)
     {
         lock (_gate)
         {
             var seat = ActiveSeat(connectionId);
-            return seat.Room.GetValidMoves(seat.Player.PlayerId, source).ToArray();
+            return seat.Room.GetValidMoves(seat.Player.PlayerId, source);
         }
     }
 

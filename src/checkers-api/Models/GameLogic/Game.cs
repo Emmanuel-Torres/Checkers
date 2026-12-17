@@ -1,5 +1,4 @@
 using checkers_api.Models.GameModels;
-using checkers_api.Models.Requests;
 using checkers_api.Models.Responses;
 
 namespace checkers_api.Models.GameLogic;
@@ -63,7 +62,28 @@ public class Game
         return moves;
     }
 
-    public void MakeMove(string playerId, MoveRequest request)
+    // Only collapse choices for display. Validation accepts every legal ordered path.
+    public IEnumerable<ValidMove> GetMoveOptions(string playerId, Location source)
+    {
+        return GetValidMoves(playerId, source).DistinctBy(move =>
+        {
+            // The source is fixed for this query. One bit per captured square ignores jump order.
+            ulong captures = 0;
+            var king = _board[source.row][source.column]!.State == PieceState.King;
+            foreach (var step in move.MoveSequence)
+            {
+                if (Math.Abs(step.Destination.row - step.Source.row) == 2)
+                {
+                    var middle = GetMiddleLocation(step.Source, step.Destination);
+                    captures |= 1UL << (middle.row * 8 + middle.column);
+                }
+                king |= IsKingRow(playerId, step.Destination.row);
+            }
+            return (move.Destination, captures, king);
+        });
+    }
+
+    public void MakeMove(string playerId, IEnumerable<Move> moves)
     {
         if (IsGameOver)
             throw new CommandRejectedException(CommandError.GameOver, "The game is over");
@@ -72,7 +92,7 @@ public class Game
 
         // Each jump removes one of at most twelve opposing pieces.
         const int maxSteps = 12;
-        var steps = request?.Moves?.Take(maxSteps + 1).ToArray();
+        var steps = moves?.Take(maxSteps + 1).ToArray();
         if (steps is null || steps.Length is 0 or > maxSteps ||
             steps.Any(step => step?.Source is null || step.Destination is null))
             throw new CommandRejectedException(CommandError.InvalidMove, "A turn requires a complete move sequence");

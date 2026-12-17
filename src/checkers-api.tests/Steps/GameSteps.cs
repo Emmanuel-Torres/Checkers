@@ -1,7 +1,6 @@
 using System.Text.Json;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
-using checkers_api.Models.Requests;
 using checkers_api.tests.Helpers;
 using AwesomeAssertions;
 using Reqnroll;
@@ -96,7 +95,7 @@ namespace checkers_api.tests.Steps
             try 
             {
                 var game = _scenarioContext.Get<Game>("currentGame");
-                game.MakeMove(player, new MoveRequest(requests));
+                game.MakeMove(player, requests);
                 _scenarioContext["currentGame"] = game;
             }
             catch (Exception ex)

@@ -12,21 +12,26 @@ type Props = {
     selected: boolean;
     selectable: boolean;
     destination: boolean;
+    captured: boolean;
     onSquareClicked: () => void;
 };
 
 export default function SquareComponent({ position, dark, piece, local, host, selected,
-    selectable, destination, onSquareClicked }: Props) {
+    selectable, destination, captured, onSquareClicked }: Props) {
     const king = piece?.state === "King";
-    const label = piece ? `${local ? "Your" : "Opponent's"} ${king ? "king" : "piece"}`
+    const label = selected && destination ? "Return to" : piece ? `${local ? "Your" : "Opponent's"} ${king ? "king" : "piece"}`
         : destination ? "Move to" : "Empty";
 
     return (
-        <button className={styles.square} data-dark={dark} disabled={!selectable && !destination}
+        <button className={styles.square} data-dark={dark} data-captured={captured} disabled={!selectable && !destination}
             aria-label={`${label} ${position}`} aria-pressed={piece ? selected : undefined}
             onClick={onSquareClicked}>
             {piece && <PieceComponent host={host} king={king} />}
-            {destination && <ValidMoveIndicatorComponent />}
+            {destination && (selected
+                ? <svg className={styles.return} viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 4v9h-9l3.5-3.5A5 5 0 1 0 16 15h4a9 9 0 1 1-3-8z" />
+                  </svg>
+                : <ValidMoveIndicatorComponent />)}
         </button>
     );
 }
