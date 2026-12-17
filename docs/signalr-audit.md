@@ -5,7 +5,7 @@ rooms, game rules, React connection lifecycle and backend tests. The target
 deployment uses one API instance. Each item closes when its acceptance criteria
 are verified. Numbers follow the audit order.
 
-**Status** — 01 through 12 are fixed. Item 13 remains open.
+**Status** — All 13 audit items are closed.
 
 The server matches the entire submitted sequence against generated legal moves
 using ordered source and destination coordinates. Only the matched server path
@@ -124,6 +124,31 @@ disconnect from an old connection leaves the replacement session intact.
 Board assertions preserve coordinate order. A complete game compares both
 players' snapshots after each turn and verifies the winner and a host-initiated
 rematch.
+
+### Logging and backend cleanup
+
+Production defaults to Information and development enables Debug. ASP.NET
+Core logs start at Warning in both environments. Unexpected command errors
+and failed notifications preserve the exception, command and connection ID.
+A notification failure after a committed command logs a warning. Expected
+rule rejections go back to the caller without error logs. Keep player names,
+command payloads and recovery tokens out of log templates.
+
+The API exposes the SignalR hub at `/hubs/checkers`. The sample `/test`
+controller, MVC registration and Swagger tooling were removed.
+
+### Matchmaking decision
+
+Players create private rooms and share codes. The unregistered matchmaking
+prototype had no client or hub entry point, no cancellation implementation
+and no atomic handoff from the queue to room creation. It was removed along
+with its interface and event helper.
+
+Automatic pairing is a separate feature. If introduced, coordinate queue
+membership with the room manager so a player can occupy only one queue
+position or room seat. Define cancellation, disconnect and recovery behavior
+before exposing a command. Test concurrent cancellation, manual joins and
+failed pairing so neither player loses their place or receives two matches.
 
 ## Critical
 

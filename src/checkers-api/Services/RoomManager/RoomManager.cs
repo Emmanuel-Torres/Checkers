@@ -151,7 +151,6 @@ public class RoomManager : IRoomManager
 
     public RoomInfo? RemoveRoom(string roomId)
     {
-        _logger.LogInformation("Removing room {roomId}", roomId);
         lock (_gate)
         {
             return _rooms.TryGetValue(roomId, out var room) ? Remove(room) : null;
@@ -198,6 +197,7 @@ public class RoomManager : IRoomManager
         _rooms.Remove(room.RoomId);
         foreach (var seat in Seats(room))
             Forget(seat);
+        _logger.LogDebug("Removed room {RoomId}", room.RoomId);
         return snapshot;
     }
 

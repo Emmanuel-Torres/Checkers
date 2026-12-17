@@ -106,7 +106,17 @@ public class HubCommandTests
         var result = await caller.StartGameAsync();
         Assert.That(result.ErrorCode, Is.EqualTo(CommandError.ServerError));
         Assert.That(result.ToString(), Does.Not.Contain(error.Message));
-        Assert.That(_logger.Invocations.Single().Arguments[3], Is.SameAs(error));
+        AssertCommandLog(LogLevel.Error, nameof(CheckersHub.StartGameAsync), error);
+    }
+
+    private void AssertCommandLog(LogLevel level, string command, Exception error)
+    {
+        var log = _logger.Invocations.Single().Arguments;
+        Assert.That(log[0], Is.EqualTo(level));
+        Assert.That(log[3], Is.SameAs(error));
+        var fields = ((IEnumerable<KeyValuePair<string, object?>>)log[2]!).ToDictionary();
+        Assert.That(fields["Command"], Is.EqualTo(command));
+        Assert.That(fields["ConnectionId"], Is.EqualTo("a"));
     }
 
     [Test]
@@ -114,10 +124,12 @@ public class HubCommandTests
     {
         FillRoom();
         _rooms.StartGame("a");
-        _callbacks.Setup(c => c.SendGameInfoAsync(It.IsAny<GameInfo>())).ThrowsAsync(new IOException());
+        var error = new IOException();
+        _callbacks.Setup(c => c.SendGameInfoAsync(It.IsAny<GameInfo>())).ThrowsAsync(error);
         using var host = Hub("a");
         var result = await host.MakeMoveAsync([new Move(new(2, 0), new(3, 1))]);
         Assert.That(result.ErrorCode, Is.EqualTo(CommandError.UpdateFailed));
+        AssertCommandLog(LogLevel.Warning, nameof(CheckersHub.MakeMoveAsync), error);
         Assert.That(_rooms.GetValidMoves("b", new Location(5, 1)), Is.Not.Empty);
     }
 

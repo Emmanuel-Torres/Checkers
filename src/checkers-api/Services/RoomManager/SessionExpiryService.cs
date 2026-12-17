@@ -19,7 +19,8 @@ public sealed class SessionExpiryService(IRoomManager rooms, IHubContext<Checker
                 }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "Could not notify remaining player of session expiry");
+                    logger.LogWarning(ex, "Session expiry notification failed for connection {ConnectionId}",
+                        departure.RemainingConnectionId);
                 }
             }
         }

@@ -130,7 +130,7 @@ public class CheckersHub : Hub<ICheckersHub>
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Notification failed after {Command} for connection {ConnectionId}", command, Context.ConnectionId);
+            _logger.LogWarning(ex, "Notification failed after {Command} for connection {ConnectionId}", command, Context.ConnectionId);
             return new CommandResult(CommandError.UpdateFailed);
         }
     }
