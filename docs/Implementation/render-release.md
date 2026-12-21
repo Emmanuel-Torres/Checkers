@@ -1,8 +1,8 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phase 6 in progress.** Phase 5 verified the first public GHCR image
-on `main`. The first image is live on Render. Automated deployment is pending. The prior VM
-release remains unverified.
+**Status — Phase 7 implemented locally.** GitHub Actions deployed the Phase 6 GHCR
+image to one Free Render instance. The two-network check is pending.
+Public DNS cutover is pending. The prior VM release remains unverified.
 The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
@@ -381,7 +381,7 @@ only. Keep the public domain unchanged.
 ### Summary
 
 - [x] **6.1 Launch the first image on Render.** One free service hosts the reviewed game over HTTPS.
-- [ ] **6.2 Automate subsequent releases.** GitHub Actions deploys the verified image and reports
+- [x] **6.2 Automate subsequent releases.** GitHub Actions deploys the verified image and reports
       whether the new version is live.
 
 ### Detailed implementation
@@ -394,8 +394,8 @@ only. Keep the public domain unchanged.
         Creation starts the initial deployment. Leave Git source builds and deploy hooks unused.
   - [x] **6.1.3** Record the service ID, assigned URL, region, configured default digest and initial
         deployment ID. Always specify the intended digest for a manual release.
-- [ ] **6.2 Automate subsequent releases.**
-  - [ ] **6.2.1** Add a separate deploy job that depends on successful publication and verification
+- [x] **6.2 Automate subsequent releases.**
+  - [x] **6.2.1** Add a separate deploy job that depends on successful publication and verification
         for a push to `main`. Restrict the GitHub deployment environment to `main`. Store the
         Render service ID as a variable and `RENDER_API_KEY` as an environment secret. Grant no
         package write permission to this job.
@@ -416,7 +416,7 @@ only. Keep the public domain unchanged.
 - [x] 6.1 — On the assigned HTTPS address, verify health, assets, direct room navigation, negotiation
       and a secure WebSocket upgrade. Play a two-player game. Record the actual proxy path and available
       evidence for identifying client networks without logging private headers.
-- [ ] 6.2 — Follow a second successful `main` run through GHCR to Render. Compare the live digest
+- [x] 6.2 — Follow a second successful `main` run through GHCR to Render. Compare the live digest
       with the one tested in 5.2 and confirm Render pulled it without a build. Repeat the HTTP
       and live contract checks on the service address.
 - [x] 6.2 — Confirm pull requests, failed checks, paused releases and superseded jobs never request
@@ -456,7 +456,7 @@ runs on one Free instance in Oregon. Service `srv-dcknp38u01pc73fm4n80` uses the
 Existing Image runtime with `ASPNETCORE_ENVIRONMENT=Production`, Render's runtime
 `PORT` and `/healthz`. Initial deployment `dep-dcknp3gu01pc73fm4o2g` went live
 without a build or registry credential. Its resolved digest and the service's
-configured default both match the Phase 5 candidate.
+initial configuration both matched the Phase 5 candidate.
 
 ```text
 ghcr.io/emmanuel-torres/checkers@sha256:8f4770857a45518809841bac495fc8c06b66c5f2d6b9ed34a1bae0fcfa27719a
@@ -476,14 +476,41 @@ board. After one move, the guest navigated away and returned within the recovery
 window. Both sessions agreed on the board and turn, the next move succeeded once
 and both returned to the join form after leaving.
 
-**Pending automation** — The GitHub `render` environment allows the `main` branch
-and zero tags. The repository's `RENDER_SERVICE_ID` matches the live service.
-The [environment and pause instructions](../release-plan.md#enable-or-pause-render-releases)
-cover the remaining GitHub configuration. Deployment defaults to disabled.
+**Deployment controls** — The GitHub `render` environment allows only the `main`
+branch and zero tags. Its `RENDER_API_KEY` secret grants Services Read and Deploys
+Run across the Render workspace. Environment variable and secret file access
+is disabled. The repository's `RENDER_SERVICE_ID` matches the live service and
+`RENDER_DEPLOYS_ENABLED` is `true`. Follow the
+[pause procedure](../release-plan.md#enable-or-pause-render-releases) before rollback.
+
+The [final PR checks](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50882184253)
+passed for `feef53518787dfa60c698be94a71fa23579e1ffd` with publication and deployment skipped.
+
+**First automated release · December 21, 2026** — [Main run 50886324750](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50886324750)
+at `9c28837f9e44ebc22623b499582285f51aea1f71` passed 151 API, 18 offline client
+and eight deployment tests. The tested image ID matched the anonymous GHCR pull.
+Both copies passed HTTP and live SignalR checks. The deploy job had read-only
+repository access and verified the Render CLI checksum before submitting the digest.
+
+```text
+ghcr.io/emmanuel-torres/checkers@sha256:b4bfd63a365f2f5095d440498a5f8bdc32aedb7c0f807c9460c52c2ebe146276
+```
+
+Render reported `dep-dckoaqmc6qcc73dcc4gg` live with the exact reference and
+resolved digest above, no build ID and no registry credential. The service's
+`imagePath` also showed the new digest. The previous deployment was deactivated.
+Keep both versions and explicitly specify the desired digest on every release.
+
+Actions confirmed the live deployment before and after hosted tests. A separate
+run of `node scripts/check-http.mjs` and `bash scripts/check-live.sh` against the
+assigned HTTPS address passed health, home, direct room access, ten assets,
+caching, 404s and the two-client WebSocket contract. The same deployment remained
+live afterward. Phase 7 still needs to establish proxy trust before using forwarded
+client addresses for rate limiting.
 
 ### Completion criteria
 
-- [ ] **6.1–6.2** — Render runs the exact image verified by Actions. Record the
+- [x] **6.1–6.2** — Render runs the exact image verified by Actions. Record the
       results and any unresolved proxy trust details for Phase 7. Stop for review.
 
 ## Phase 7 — Keep connection limits independent
@@ -499,22 +526,54 @@ Phase 6. Removing Nginx alone does not resolve it.
 ### Detailed implementation
 
 - [ ] **7.1 Apply the connection budget to the correct network.**
-  - [ ] **7.1.1** Document which proxy supplies the client address, which peers can be trusted and how
+  - [x] **7.1.1** Document which proxy supplies the client address, which peers can be trusted and how
         many hops are expected. If this cannot be established safely, pause this phase and review an
         edge-enforced alternative before proceeding.
-  - [ ] **7.1.2** Apply the reviewed trust configuration before rate limiting in `Program.cs`. Ignore
+  - [x] **7.1.2** Apply the reviewed trust configuration before rate limiting in `Program.cs`. Ignore
         untrusted forwarding data. Keep direct local connections working and preserve the existing 60
         starts per minute, established transport behavior and per-connection command limits.
 
 ### Validation and test coverage
 
-- [ ] 7.1 — Add focused API cases for direct requests, the trusted proxy path and untrusted address
+- [x] 7.1 — Add focused API cases for direct requests, the trusted proxy path and untrusted address
       headers. Run the API suite, including existing 429 and command-limit tests.
 - [ ] 7.1 — On the isolated service, use two independent networks. Confirm the first receives 429 at the
       configured threshold while the second can join and resume. Verify existing play continues and the
       first network can connect again after the window resets.
 - [ ] 7.1 — Record the results in the audit. Keep the finding open if the live network checks are
       inconclusive.
+
+**Proxy review · December 21, 2026** — The assigned host has two logical proxy stages
+before Kestrel. [Cloudflare supplies the client address](https://render.com/articles/host-pocketbase-on-render#making-pocketbase-see-the-real-client-ip)
+and [Render's load balancer](https://render.com/docs/web-services#connecting-from-the-public-internet)
+forwards HTTP to the container. The port has no direct public access. The live
+service still has one [Free instance](https://render.com/docs/private-network), which
+cannot receive private-network connections. This last constraint matters because
+private callers bypass Cloudflare. [Cloudflare rejects a caller-supplied header](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1000/).
+
+Use one `CF-Connecting-IP` value for hub starts only. Consume zero entries from
+`X-Forwarded-For`, whose length and caller-controlled prefix can vary. No IP range
+or guessed internal hop count is trusted. [Program.cs](../../src/checkers-api/Program.cs)
+requires Production, Render's [web service markers](https://render.com/docs/environment-variables)
+and the exact service ID in `TrustedRenderFreeServiceId`. The [deployment check](../../scripts/deploy-render.mjs)
+verifies Free compute before rollout. The process cannot detect a later plan change.
+Clear the setting and redeploy **before** enabling private ingress or changing proxies.
+Recheck the trust model and repeat both network tests before cutover.
+
+**Local evidence** — The Release API build and all 157 tests passed, including six
+[connection cases](../../src/checkers-api.tests/Integration/ConnectionLimitTests.cs)
+and the existing command and 429 tests. The client build, 18 offline tests, eight
+deployment tests and the live local contract passed. The contract now disconnects
+the guest, observes the pause and resumes the same seat on a new WebSocket.
+
+**Repeat the isolated check** — Keep the same deployment live throughout. Allow
+one idle minute for the first network. Install the client dependencies and run
+`node scripts/check-connection-limit.mjs https://checkers-online-iult.onrender.com`
+from the root. When start 61 receives 429, dispatch [Check hosted SignalR](../../.github/workflows/check-hosted.yml)
+on `main` from Actions. The read-only runner acts as the second network. Verify its
+join, play and resume step falls between the two timestamped 429s. Confirm the
+first game's move arrived and a new WebSocket connected after reset. If the times
+do not overlap, repeat after another idle minute. Keep the threshold check manual.
 
 ### Completion criteria
 

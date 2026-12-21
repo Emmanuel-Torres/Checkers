@@ -72,10 +72,16 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         expect(await command(host, "MakeMoveAsync", request)).toEqual({
             success: false, errorCode: "StaleMove", currentGame: turn,
         });
+        const paused = next(host, "SendRoomInfoAsync");
+        await guest.stop();
+        expect((await paused)[0].isPaused).toBe(true);
+        await guest.start();
         const resumed = next(guest, "SendSessionAsync");
         const reconnected = next(host, "SendRoomInfoAsync");
         expect(await command(guest, "ResumeSessionAsync", visitor.token)).toEqual(ok);
         const [recovered] = await resumed;
+        expect(recovered.player).toEqual(visitor.player);
+        expect(recovered.room.isPaused).toBe(false);
         expect(recovered.game).toEqual(turn);
         expect(await reconnected).toEqual([recovered.room]);
 
