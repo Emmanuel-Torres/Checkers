@@ -1,8 +1,8 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phase 1 in review.** Local checks passed. Hosted results and the prior VM release
-remain unverified. Phases 2–11 are pending. The [release plan](../release-plan.md) defines
-the architecture.
+**Status — Phase 1 in review.** Local checks passed. See [PR #11](https://github.com/Emmanuel-Torres/Checkers/pull/11)
+for hosted results. The prior VM release remains unverified. Phases 2–11 are pending.
+The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
 
@@ -71,7 +71,7 @@ Start here before merging release work. Preserve the Compose files and any worki
 - [x] 1.1 — Confirm the workflow no longer uses Compose or a self-hosted runner. Keep the Compose files.
 - [ ] 1.1 — Verify the last working release against the VM or its deployment records before
       relying on it for rollback.
-- [ ] 1.1 — Inspect both jobs on a pull request and confirm a failed check reports failure on GitHub.
+- [x] 1.1 — Inspect both jobs on a pull request and confirm a failed check reports failure on GitHub.
 - [ ] 1.1 — Confirm the first push to `main` runs checks without
       invoking the VM, Compose, GHCR publication or Render.
 
@@ -81,6 +81,11 @@ The live TypeScript contract was skipped without `VITE_TEST_HUB` as planned for 
 The Release build passed with no warnings or errors and all 136 API tests passed, including
 SignalR. A temporary failing Vitest case returned exit code 1. The clean suite passed again
 after removing it. `actionlint` 1.7.12 and local trigger and permission checks passed.
+
+**GitHub Actions · December 21, 2026** — On [PR #11](https://github.com/Emmanuel-Torres/Checkers/pull/11),
+the [failure check](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50862231528)
+at `81cb112` failed only the temporary Vitest case. The Client job exited with code 1.
+The API job passed all 136 tests independently. The temporary test was removed before merge.
 
 **VM history** — The [old workflow at 372f1b5](https://github.com/Emmanuel-Torres/Checkers/blob/372f1b57d4160825ef30e4048f49cd59e08e4fae/.github/workflows/deploy.yml)
 is preserved. [Run 51](https://github.com/Emmanuel-Torres/Checkers/actions/runs/49884771969)
