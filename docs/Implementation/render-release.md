@@ -1,8 +1,8 @@
 # Checkers Online release — implementation checklist
 
-**Status — Ready for review.** All phases are pending. The [release plan](../release-plan.md)
-defines the architecture. Its local routing experiment provides baseline evidence only.
-This checklist covers delivery of the combined application through the public domain.
+**Status — Phase 1 in review.** Local checks passed. Hosted results and the prior VM release
+remain unverified. Phases 2–11 are pending. The [release plan](../release-plan.md) defines
+the architecture.
 
 ## Working through the checklist
 
@@ -11,10 +11,10 @@ This checklist covers delivery of the combined application through the public do
 - Mark a nested step complete when its change is in place. Mark the parent in both
   sections only after its validation passes. Record the revision, commands, results
   and any remaining issue under that phase. Keep the evidence through final review.
-- Keep implementation on a branch until the deployment trigger in Phase 1 is addressed.
-  The [current workflow](../../.github/workflows/deploy.yml) deploys every push to
-  `main`, including documentation changes, if its runner is available.
-- Phases 1–5 cover the repository and CI. Phases 6–9 use the Render service address.
+- Keep release work on a branch until the [CI workflow](../../.github/workflows/deploy.yml)
+  reaches `main`. A push to `main` that still contains the old workflow can trigger a VM deployment.
+- Phases 1–4 prepare the repository and image. Phase 5 publishes to GitHub Container
+  Registry (GHCR). Phases 6–9 use the Render service address.
   Only Phase 10 changes public DNS. Phase 11 retires the old deployment files.
   Listing these steps does not start a deployment or authorize a domain change.
 
@@ -23,12 +23,20 @@ Keep the [local development workflow](../../README.md#local-development), the re
 intact. Use one in-memory API instance. Draws, matchmaking, persisted games and
 horizontal scaling are outside this release.
 
+**Release identity** — For each release, GitHub Actions builds the image once.
+The full commit SHA identifies the source. The registry digest identifies the
+exact published image. Carry the full reference
+`ghcr.io/emmanuel-torres/checkers@sha256:<digest>` from verification through
+deployment and rollback. Never deploy by `latest` or rebuild a tested candidate.
+Use GHCR as the only release registry. The [cost and access assumptions](../release-plan.md#cost-and-registry-access)
+cover the public repository, private package and Render Free service.
+
 ## Checks shared across phases
 
 | Check | Procedure |
 | --- | --- |
 | Client | In `src/checkers-client`, run `npm ci` on a clean checkout, then `npm run build` and `npm test`. |
-| API | From the root, run `dotnet build src/checkers-api -c Release` and `dotnet test src/checkers-api.tests` with loopback access. Include the SignalR cases. |
+| API | From the root, run `dotnet build src/checkers-api -c Release` and `dotnet test src/checkers-api.tests -c Release` with loopback access. Include the SignalR cases. |
 | Live contract | In the client directory, set `VITE_TEST_HUB` to the running service's HTTP(S) URL ending in `/hubs/checkers` and run `npm test`. Confirm the two-client test ran and passed. |
 | Two-player game | In separate browser sessions, create, join, start and exchange moves. Reload `/room`, then interrupt and restore a connection within 30 seconds. Confirm the board and turn match, play the next move once, finish, rematch and leave. Verify both sessions clear. |
 
@@ -50,18 +58,35 @@ Start here before merging release work. Preserve the Compose files and any worki
 - [ ] **1.1 Run checks without deploying.**
   - [ ] **1.1.1** Remove the automatic Compose invocation and self-hosted runner dependency from
         `.github/workflows/deploy.yml`. Preserve the last working VM release reference for rollback.
-  - [ ] **1.1.2** Run checks on pull requests and pushes to `main` using a GitHub-hosted runner. Use
-        Node.js 24, the SDK selected by `global.json` and the client lockfile. Give the jobs read-only
-        repository access.
-  - [ ] **1.1.3** Report separate client and API results using the shared commands above. Leave the
+  - [x] **1.1.2** Run checks on pull requests and pushes to `main` using a standard GitHub-hosted
+        Ubuntu runner. Use Node.js 24, the SDK selected by `global.json` and the client lockfile.
+        Give the jobs read-only repository access. Keep pull requests isolated from package writes
+        and deployment credentials.
+  - [x] **1.1.3** Report separate client and API results using the shared commands above. Leave the
         container contract to Phase 5.
 
 ### Validation and test coverage
 
-- [ ] 1.1 — Review the workflow triggers and permissions before the first merge. Run the client and API
-      checks and inspect the pull request results.
-- [ ] 1.1 — Confirm a failed check reports failure. Confirm the first push to `main` runs checks without
-      invoking the VM, Compose or Render.
+- [x] 1.1 — Review the workflow triggers and permissions. Run the client and API checks locally.
+- [x] 1.1 — Confirm the workflow no longer uses Compose or a self-hosted runner. Keep the Compose files.
+- [ ] 1.1 — Verify the last working release against the VM or its deployment records before
+      relying on it for rollback.
+- [ ] 1.1 — Inspect both jobs on a pull request and confirm a failed check reports failure on GitHub.
+- [ ] 1.1 — Confirm the first push to `main` runs checks without
+      invoking the VM, Compose, GHCR publication or Render.
+
+**Local evidence · December 21, 2026** — Used a clean source export of `8adf8ef` on macOS
+with Node.js 24.21.0 and .NET SDK 10.0.405. The shared client commands passed with 18 tests.
+The live TypeScript contract was skipped without `VITE_TEST_HUB` as planned for Phase 5.
+The Release build passed with no warnings or errors and all 136 API tests passed, including
+SignalR. A temporary failing Vitest case returned exit code 1. The clean suite passed again
+after removing it. `actionlint` 1.7.12 and local trigger and permission checks passed.
+
+**VM history** — The [old workflow at 372f1b5](https://github.com/Emmanuel-Torres/Checkers/blob/372f1b57d4160825ef30e4048f49cd59e08e4fae/.github/workflows/deploy.yml)
+is preserved. [Run 51](https://github.com/Emmanuel-Torres/Checkers/actions/runs/49884771969)
+was cancelled. GitHub returned no successful deployment runs or deployment records.
+The [preceding main revision](https://github.com/Emmanuel-Torres/Checkers/commit/944e2603301cf36a95e0321448411396ee351880)
+is a historical reference only. Neither revision is a verified rollback target.
 
 ### Completion criteria
 
@@ -156,7 +181,8 @@ Use the routing and publish layout from Phase 3. Preserve the existing per-proje
   - [ ] **4.1.2** Add a root `Dockerfile` with separate Node.js 24 client and .NET 10 SDK publish
         stages. Install from the lockfile and publish the API in Release mode.
   - [ ] **4.1.3** Copy published API files to `/app/` and the contents of `dist/` to `/app/wwwroot/` in
-        the ASP.NET Core 10 runtime stage. Run only the API as a non-root user.
+        the ASP.NET Core 10 runtime stage. Run only the API as a non-root user. Target `linux/amd64`
+        for the release image, including when developing on an ARM machine.
   - [ ] **4.1.4** Bind the container to `0.0.0.0` using the runtime `PORT`. Document a local default and
         example build and run commands in the README. Preserve development launch settings.
 
@@ -173,24 +199,40 @@ Use the routing and publish layout from Phase 3. Preserve the existing per-proje
 - [ ] **4.1** — A single non-root image works on either port with no host-mounted files or other
       services. Record the results and stop for review.
 
-## Phase 5 — Make the image a required release check
+## Phase 5 — Test and publish one release image
 
-Extend Phase 1 using the working image from Phase 4. Keep deployment disabled.
+Extend Phase 1 using the working image from Phase 4. Review 5.1 before enabling the first
+registry write in 5.2. Keep Render deployment disabled throughout this phase.
 
 ### Summary
 
 - [ ] **5.1 Catch packaging failures before release.** GitHub shows whether the actual container can
       serve a game.
+- [ ] **5.2 Publish the tested image.** Each eligible main branch build produces a verified GHCR
+      reference that can be deployed again without recompiling.
 
 ### Detailed implementation
 
 - [ ] **5.1 Catch packaging failures before release.**
-  - [ ] **5.1.1** Add a CI job that builds the root Dockerfile, starts an isolated container and waits
-        for `/healthz` with a bounded timeout.
+  - [ ] **5.1.1** After both source checks pass, build the root Dockerfile once for `linux/amd64`.
+        Load the result into the runner's Docker engine and capture its local image ID. Start an
+        isolated container from that ID and wait for `/healthz` with a bounded timeout.
   - [ ] **5.1.2** Make the job require the HTTP route checks and live contract against that container.
         Fail if the hub URL is missing or the contract is skipped.
-  - [ ] **5.1.3** Always clean up the container. On failure retain useful diagnostics with sensitive
-        values removed. Identify the tested commit in the job results.
+  - [ ] **5.1.3** Always clean up the test container. Keep the local image on that runner for 5.2.
+        Record the commit and local ID. Remove sensitive values from diagnostics.
+- [ ] **5.2 Publish the tested image.**
+  - [ ] **5.2.1** Keep pull requests read-only. On a trusted push to `main`, run the same 5.1 steps
+        in a job with `contents: read` and `packages: write`. Authenticate to GHCR with the job's
+        `GITHUB_TOKEN` only after all checks pass. Keep Render credentials out of this job.
+  - [ ] **5.2.2** In that same job, tag the tested local ID as
+        `ghcr.io/emmanuel-torres/checkers:sha-<full-commit-sha>` and push it. Link the package to
+        this repository and keep it private. Capture the registry manifest digest from the push.
+  - [ ] **5.2.3** Pull the published reference by digest and compare the pulled image's local ID
+        with the tested ID. Run the HTTP and live checks against the pulled image. Output the
+        verified digest reference only on success. Save the commit, digest and workflow run together.
+  - [ ] **5.2.4** Keep verified images available in GHCR for redeployment. Protect the first candidate
+        and, once selected, the configured default, live and rollback digests from cleanup.
 
 ### Validation and test coverage
 
@@ -198,49 +240,70 @@ Extend Phase 1 using the working image from Phase 4. Keep deployment disabled.
       skipped live contract fails the job. Restore the working inputs and record the passing run.
 - [ ] 5.1 — Record a two-browser reload against the candidate image. A successful hub contract alone
       does not exercise React routing.
+- [ ] 5.2 — Confirm a pull request, including a fork, cannot publish. Confirm a failed source or
+      container check prevents the push. Inspect a successful `main` run for a single image build,
+      a private package and matching local IDs before and after the registry round trip.
+- [ ] 5.2 — Exercise a missing digest, a mismatched image and a failed post-pull check. Each must
+      leave the candidate ineligible for deployment. A registry push alone must never trigger Render.
 
 ### Completion criteria
 
-- [ ] **5.1** — The tested revision has passing client, API and container results. An unusable image
-      cannot pass CI. Record the results and stop for review.
+- [ ] **5.1–5.2** — A successful `main` run produces one tested, pullable image and an unambiguous
+      digest. Record the results and stop for review before creating a service.
 
-## Phase 6 — Deploy the candidate to Render
+## Phase 6 — Deploy the verified GHCR image from GitHub Actions
 
 Start after Phase 5 passes and the free-tier preflight below succeeds. Use the assigned service address
 only. Keep the public domain unchanged.
 
 ### Summary
 
-- [ ] **6.1 Run one free service.** The reviewed game is reachable over HTTPS for hosted trials.
-- [ ] **6.2 Deploy only after CI passes.** Future changes reach the service only after the checks for
-      that commit succeed.
+- [ ] **6.1 Launch the first image on Render.** One free service hosts the reviewed game over HTTPS.
+- [ ] **6.2 Automate subsequent releases.** GitHub Actions deploys the verified image and reports
+      whether the new version is live.
 
 ### Detailed implementation
 
-- [ ] **6.1 Run one free service.**
-  - [ ] **6.1.1** Connect the GitHub repository to one Render Free Docker web service. Use the
-        repository root, root Dockerfile, production environment, runtime `PORT` and `/healthz`. Leave
-        automatic deployment off for the first candidate.
-  - [ ] **6.1.2** Deploy the reviewed commit manually. Record the service address, revision, region and
-        non-sensitive settings in the release notes. Keep a single instance and avoid paid add-ons.
-- [ ] **6.2 Deploy only after CI passes.**
-  - [ ] **6.2.1** Select `main` and Render's **After CI Checks Pass** setting. Keep GitHub Actions
-        responsible for checks and Render responsible for deployment.
+- [ ] **6.1 Launch the first image on Render.**
+  - [ ] **6.1.1** Add a GHCR pull credential to Render using a GitHub classic personal access token
+        limited to `read:packages` with access to the private package. Document expiry and rotation
+        without recording the token. Keep it out of the game environment.
+  - [ ] **6.1.2** Choose **Existing Image** for one Free web service. Supply the verified Phase 5
+        digest reference, pull credential, production settings, runtime `PORT` and `/healthz`.
+        Creation starts the initial deployment. Leave Git source builds and deploy hooks unused.
+  - [ ] **6.1.3** Record the service ID, assigned URL, region, configured default digest and initial
+        deployment ID. Always specify the intended digest for a manual release.
+- [ ] **6.2 Automate subsequent releases.**
+  - [ ] **6.2.1** Add a separate deploy job that depends on successful publication and verification
+        for a push to `main`. Restrict the GitHub deployment environment to `main`. Store the
+        Render service ID as a variable and `RENDER_API_KEY` as an environment secret. Grant no
+        package write permission to this job.
+  - [ ] **6.2.2** Serialize deployments per service. Skip superseded commits before submitting a
+        deploy. Reject an empty or malformed digest or a reference outside the Checkers package.
+        Provide a switch to pause deployments during cutover or rollback while CI continues.
+  - [ ] **6.2.3** Use a pinned Render CLI in non-interactive mode. Pass the service ID and verified
+        reference to `render deploys create` with `--image` and `--wait`. Bound the wait and treat
+        a failed or unconfirmed rollout as a failed release. Never fall back to a tag or a rebuild.
+  - [ ] **6.2.4** Require the live deployment to match the requested digest and pass health, home
+        and room checks. Report the commit, digest, deploy ID and result in GitHub Actions.
 
 ### Validation and test coverage
 
-- [ ] 6.1 — Before provisioning, confirm Free compute availability, billing controls and remaining
-      instance hours, bandwidth and build minutes. Stop if the proposed setup would require paid
-      resources.
+- [ ] 6.1 — Before provisioning, confirm the public repository uses standard runners, the current
+      GHCR allowance applies and Render offers Free compute for this image. Check billing controls,
+      remaining instance hours and bandwidth. Stop if paid resources would be required.
 - [ ] 6.1 — On the assigned HTTPS address, verify health, assets, direct room navigation, negotiation
       and a secure WebSocket upgrade. Play a two-player game. Record the actual proxy path and available
       evidence for identifying client networks without logging private headers.
-- [ ] 6.2 — Verify the service waits for CI and the deployed revision matches the passing commit. Repeat
-      the HTTP and live checks on Render's separately built image.
+- [ ] 6.2 — Follow a second successful `main` run through GHCR to Render. Compare the live digest
+      with the one tested in 5.2 and confirm Render pulled it without a build. Repeat the HTTP
+      and live contract checks on the service address.
+- [ ] 6.2 — Confirm pull requests, failed checks, paused releases and superseded jobs never request
+      a deploy. Check that a rejected pull, timeout or unhealthy rollout cannot report success.
 
 ### Completion criteria
 
-- [ ] **6.1–6.2** — The service runs the checked commit and deployment waits for CI. Record the
+- [ ] **6.1–6.2** — Render runs the exact image verified by Actions. Record the
       results and any unresolved proxy trust details for Phase 7. Stop for review.
 
 ## Phase 7 — Keep connection limits independent
@@ -328,20 +391,24 @@ Use the working service from Phases 6–8. Keep the current public records in pl
 ### Detailed implementation
 
 - [ ] **9.1 Write the cutover and recovery instructions.**
-  - [ ] **9.1.1** Record the candidate revision, current DNS targets and TTLs, prior hosting status and
-        a known-good combined revision. Store private account details outside the repository.
+  - [ ] **9.1.1** Record the commit, GHCR digest and Render deploy ID for the candidate and a
+        known-good fallback. Record current DNS targets, TTLs and prior hosting status. Store private
+        account details outside the repository.
   - [ ] **9.1.2** Write separate recovery steps for first cutover and later releases. Restore DNS only
         to an operational prior host. If the VM is gone, establish a working Render fallback before
         changing DNS.
-  - [ ] **9.1.3** Set rollback triggers for failed HTTPS, missing client assets, repeated negotiation
-        failures or an unplayable match. Describe how to stop redeployment of the failed revision and
-        resume releases. Include a quiet window, observation period, player notice, tab reload guidance
-        and loss of in-memory games.
+  - [ ] **9.1.3** Document how to pause the Actions deploy job, check for in-flight deployments and
+        redeploy the recorded fallback digest directly from GHCR. Resume releases only when stale
+        jobs and the failed revision can no longer replace the fallback.
+  - [ ] **9.1.4** Set rollback triggers for failed HTTPS, missing client assets, repeated negotiation
+        failures or an unplayable match. Include a quiet window, observation period, player notice,
+        tab reload guidance and loss of in-memory games.
 
 ### Validation and test coverage
 
-- [ ] 9.1 — Rehearse rollback and restoration at the service address. Record both deployment IDs and the
-      results of health, static file, WebSocket and two-player checks on the restored candidate.
+- [ ] 9.1 — Rehearse rollback and restoration at the service address. Verify Render can still pull both
+      digests with its read-only credential. Record the actual digest and deploy ID after each switch.
+      Run health, static file, WebSocket and two-player checks on both versions.
 - [ ] 9.1 — Review free-tier limits, DNS access, the actual fallback target and the evidence for Phases
       6–8. Keep the domain unchanged if any release blocker or fallback remains unresolved.
 
@@ -363,12 +430,13 @@ deployment.
 ### Detailed implementation
 
 - [ ] **10.1 Route players to the new service.**
-  - [ ] **10.1.1** Use the reviewed window and give players the planned interruption notice. Keep the
-        candidate revision stable during the switch.
+  - [ ] **10.1.1** Use the reviewed window and give players the planned interruption notice. Pause
+        automated deploys and keep the reviewed digest live during the switch.
   - [ ] **10.1.2** Add `www.checkersonline.link` to the Render service. Apply only the assigned DNS
         changes for the site, enable managed TLS and redirect the apex domain to `www`.
-  - [ ] **10.1.3** Record the new targets and release time. Follow the Phase 9 recovery instructions if
-        health, TLS, assets or two-player play fail.
+  - [ ] **10.1.3** Record the new targets, live digest and release time. Follow Phase 9 if health,
+        TLS, assets or two-player play fail. Resume deployment only after resolving the release
+        decision and reconciling any commits that arrived during the pause.
 
 ### Validation and test coverage
 
@@ -406,8 +474,8 @@ VM, account and runner deletion are outside this checklist.
 
 - [ ] 11.1 — Check for stale references and review the removal diff. Run the client, API and image
       checks from a clean checkout. Confirm both local development commands still work.
-- [ ] 11.1 — Confirm the remaining CI and Render settings use only the root image. Recheck the live
-      service after any resulting deploy.
+- [ ] 11.1 — Confirm Actions builds only the root image and Render pulls the tested GHCR digest.
+      Recheck the live service after any resulting deploy. Keep the rollback digest available.
 
 ### Completion criteria
 

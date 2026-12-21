@@ -69,10 +69,10 @@ deployed proxy path was reviewed from configuration only.
   with the view changes. They were untracked during the audit. Committing
   only tracked changes would leave unresolved imports. Build the candidate
   from a clean checkout.
-- The [deploy workflow](../.github/workflows/deploy.yml#L3) runs Compose on
-  a push to main without a test step. Gate deployment on the backend tests,
-  production client build and client tests with the live hub enabled. Add a
-  post-deploy two-player smoke check.
+- The original workflow ran Compose on a push to main without tests.
+  [Phase 1](Implementation/render-release.md#phase-1--replace-automatic-vm-deployment-with-ci)
+  replaces that step with client and API checks. Verify both on GitHub.
+  Phases 5 and 6 cover the live hub contract and hosted two-player checks.
 - Release the API and client together. Plan for existing tabs to reload and
   for active rooms to close when the in-memory API restarts. Test rollback
   with the matching pair of builds.
