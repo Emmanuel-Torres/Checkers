@@ -1,7 +1,7 @@
 # Checkers Online release — implementation checklist
 
 **Status — Phase 6 in progress.** Phase 5 verified the first public GHCR image
-on `main`. Render provisioning and hosted validation are pending. The prior VM
+on `main`. The first image is live on Render. Automated deployment is pending. The prior VM
 release remains unverified.
 The [release plan](../release-plan.md) defines the architecture.
 
@@ -380,19 +380,19 @@ only. Keep the public domain unchanged.
 
 ### Summary
 
-- [ ] **6.1 Launch the first image on Render.** One free service hosts the reviewed game over HTTPS.
+- [x] **6.1 Launch the first image on Render.** One free service hosts the reviewed game over HTTPS.
 - [ ] **6.2 Automate subsequent releases.** GitHub Actions deploys the verified image and reports
       whether the new version is live.
 
 ### Detailed implementation
 
-- [ ] **6.1 Launch the first image on Render.**
+- [x] **6.1 Launch the first image on Render.**
   - [x] **6.1.1** Confirm the verified public GHCR digest can still be pulled anonymously.
         Leave Render's registry credential unset. Keep GitHub tokens out of the game environment.
-  - [ ] **6.1.2** Choose **Existing Image** for one Free web service. Supply the verified Phase 5
+  - [x] **6.1.2** Choose **Existing Image** for one Free web service. Supply the verified Phase 5
         digest reference, production settings, runtime `PORT` and `/healthz`.
         Creation starts the initial deployment. Leave Git source builds and deploy hooks unused.
-  - [ ] **6.1.3** Record the service ID, assigned URL, region, configured default digest and initial
+  - [x] **6.1.3** Record the service ID, assigned URL, region, configured default digest and initial
         deployment ID. Always specify the intended digest for a manual release.
 - [ ] **6.2 Automate subsequent releases.**
   - [ ] **6.2.1** Add a separate deploy job that depends on successful publication and verification
@@ -410,16 +410,16 @@ only. Keep the public domain unchanged.
 
 ### Validation and test coverage
 
-- [ ] 6.1 — Before provisioning, confirm the public repository uses standard runners, the current
+- [x] 6.1 — Before provisioning, confirm the public repository uses standard runners, the current
       GHCR allowance applies and Render offers Free compute for this image. Check billing controls,
       remaining instance hours and bandwidth. Stop if paid resources would be required.
-- [ ] 6.1 — On the assigned HTTPS address, verify health, assets, direct room navigation, negotiation
+- [x] 6.1 — On the assigned HTTPS address, verify health, assets, direct room navigation, negotiation
       and a secure WebSocket upgrade. Play a two-player game. Record the actual proxy path and available
       evidence for identifying client networks without logging private headers.
 - [ ] 6.2 — Follow a second successful `main` run through GHCR to Render. Compare the live digest
       with the one tested in 5.2 and confirm Render pulled it without a build. Repeat the HTTP
       and live contract checks on the service address.
-- [ ] 6.2 — Confirm pull requests, failed checks, paused releases and superseded jobs never request
+- [x] 6.2 — Confirm pull requests, failed checks, paused releases and superseded jobs never request
       a deploy. Check that a rejected pull, timeout or unhealthy rollout cannot report success.
 
 ### Evidence
@@ -439,10 +439,45 @@ deployments. A loopback rehearsal with Render CLI 2.45.0, simulated Render and G
 responses and the real local container submitted the exact digest once and checked
 the simulated live ID and digest before and after the application tests.
 
-**Pending live checks** — The public repository uses standard runners and the
-[registry allowance](../release-plan.md#cost-and-registry-access) applies. Confirm
-workspace usage and billing before launch. Record the service, both deployment IDs,
-assigned URL, region, default and live digests, browser results and proxy evidence here.
+**Preflight · December 21, 2026** — The public repository uses standard runners and the
+[registry allowance](../release-plan.md#cost-and-registry-access) applies. The Render
+dashboard showed the full monthly Free instance and bandwidth allowances available.
+Billing controls were checked and the workspace had no other services.
+
+**[PR #14](https://github.com/Emmanuel-Torres/Checkers/pull/14)** —
+[Run 50875238655](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50875238655)
+at `ab83aa1f41208d71c6f7dbb56a1b7f1f033063a1` passed the client, API and container
+jobs with read-only access. Publication and deployment were skipped. The deploy
+job requires a successful publication, which depends on both source checks and
+the container checks. The local tests above cover the pause and stale commit paths.
+
+**First Render release · December 21, 2026** — [Checkers Online](https://checkers-online-iult.onrender.com)
+runs on one Free instance in Oregon. Service `srv-dcknp38u01pc73fm4n80` uses the
+Existing Image runtime with `ASPNETCORE_ENVIRONMENT=Production`, Render's runtime
+`PORT` and `/healthz`. Initial deployment `dep-dcknp3gu01pc73fm4o2g` went live
+without a build or registry credential. Its resolved digest and the service's
+configured default both match the Phase 5 candidate.
+
+```text
+ghcr.io/emmanuel-torres/checkers@sha256:8f4770857a45518809841bac495fc8c06b66c5f2d6b9ed34a1bae0fcfa27719a
+```
+
+The hosted HTTP checks passed on both routes and ten assets, including caching
+and 404s. The two-client SignalR test negotiated WebSockets over HTTPS, exchanged
+a move and resumed the session. The health response used HTTP/2 and identified
+Cloudflare at the edge and Kestrel as the Render origin. This establishes neither
+the proxy hop count nor which client address is trustworthy for Phase 7.
+
+**Hosted browser check** — Two Safari tabs on macOS joined a temporary room at
+the assigned HTTPS address. Both showed the same board and turn after reloading
+`/room` three turns in. A 23-turn game included multiple captures and promotion
+and ended with matching win and loss screens. The rematch restored the initial
+board. After one move, the guest navigated away and returned within the recovery
+window. Both sessions agreed on the board and turn, the next move succeeded once
+and both returned to the join form after leaving.
+
+**Pending automation** — The GitHub `render` environment allows the `main` branch
+and zero tags. The repository's `RENDER_SERVICE_ID` matches the live service.
 The [environment and pause instructions](../release-plan.md#enable-or-pause-render-releases)
 cover the remaining GitHub configuration. Deployment defaults to disabled.
 

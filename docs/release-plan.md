@@ -121,6 +121,10 @@ stays paused until the Render service and GitHub environment are ready.
    Launch and verify the first image as described in section 3.
 2. Create the [GitHub environment](https://github.com/Emmanuel-Torres/Checkers/settings/environments)
    `render`. Under **Selected branches and tags**, allow only the branch `main`.
+   Use a dedicated [Render API key](https://render.com/docs/api-keys) for the
+   intended workspace with **Services → Read** for service configuration and
+   **Deploys → Run** for deployment and status checks. Leave access to environment
+   variables and secret files off. These permissions extend across the workspace.
    Save `RENDER_API_KEY` as an environment secret. Keep it out of repository
    variables, PR jobs and the application.
 3. In [repository Actions variables](https://github.com/Emmanuel-Torres/Checkers/settings/variables/actions),
@@ -211,4 +215,6 @@ with its default port 8080 and with `PORT=10000`. After a container restart,
 both players saw the room close and could start a new game.
 [Phase 5](Implementation/render-release.md#phase-5--test-and-publish-one-release-image)
 verified a public GHCR digest with matching pre-push and post-pull image IDs.
-Render deployment, proxy behavior and public domain cutover remain pending.
+The [first Render release](https://checkers-online-iult.onrender.com) passed HTTP,
+WebSocket and two-player Safari checks. Automated rollout, proxy trust verification
+and public domain cutover remain pending.
