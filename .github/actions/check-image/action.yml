@@ -1,0 +1,31 @@
+name: Build and verify Checkers
+description: Load one AMD64 image and exercise its HTTP and SignalR endpoints.
+outputs:
+  image_id:
+    description: Local Docker ID of the tested image
+    value: ${{ steps.build.outputs.image_id }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - name: Install contract test dependencies
+      shell: bash
+      working-directory: src/checkers-client
+      run: npm ci
+    - name: Build the release image once
+      id: build
+      shell: bash
+      run: |
+        tag="checkers-ci:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        docker buildx build --pull --platform linux/amd64 --load --provenance=false \
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$tag" .
+        id=$(docker image inspect --format '{{.Id}}' "$tag")
+        echo "image_id=$id" >> "$GITHUB_OUTPUT"
+        printf 'Commit `%s` · Local image `%s`\n\n' "$GITHUB_SHA" "$id" >> "$GITHUB_STEP_SUMMARY"
+    - name: Check the local image
+      shell: bash
+      run: bash scripts/verify-image.sh "${{ steps.build.outputs.image_id }}"
