@@ -40,3 +40,41 @@ jobs:
           global-json-file: global.json
       - run: dotnet build src/checkers-api -c Release
       - run: dotnet test src/checkers-api.tests -c Release
+
+  container:
+    name: Container
+    if: github.event_name == 'pull_request'
+    needs: [client, api]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/check-image
+
+  publish:
+    name: Verify and publish
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'Emmanuel-Torres/Checkers'
+    needs: [client, api]
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/check-image
+        id: candidate
+      - name: Push, pull by digest and verify the private image
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_ID: ${{ steps.candidate.outputs.image_id }}
+        run: bash scripts/publish-image.sh "$IMAGE_ID"

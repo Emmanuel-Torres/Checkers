@@ -370,7 +370,7 @@ public class SignalRTests
     }
 
     [Test]
-    public async Task ExcessNegotiationsReceiveTooManyRequests()
+    public async Task ExcessNegotiationsAreLimitedButHealthAndExistingConnectionsStillWork()
     {
         using var client = new HttpClient { BaseAddress = _api.ClientOptions.BaseAddress };
         // Two clients negotiated during setup.
@@ -381,6 +381,12 @@ public class SignalRTests
         }
         using var direct = await client.GetAsync("/hubs/checkers");
         Assert.That((int)direct.StatusCode, Is.EqualTo(429));
+        for (int i = 0; i < 3; i++)
+        {
+            using var health = await client.GetAsync("/healthz");
+            Assert.That(health.StatusCode, Is.EqualTo(System.Net.HttpStatusCode.OK));
+            Assert.That(await health.Content.ReadAsStringAsync(), Is.EqualTo("ok"));
+        }
         await _host.CreateAsync();
     }
 
