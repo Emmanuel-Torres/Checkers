@@ -3,7 +3,7 @@ WORKDIR /client
 COPY src/checkers-client/package.json src/checkers-client/package-lock.json ./
 RUN npm ci
 COPY src/checkers-client/ ./
-RUN npm run build
+RUN npm run build && mv dist/favicon.ico dist/probe.ico
 
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS api
 ARG TARGETARCH
