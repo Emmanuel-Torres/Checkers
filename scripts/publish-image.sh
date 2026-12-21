@@ -16,22 +16,19 @@ trap 'rm -rf "$work"' EXIT
 export DOCKER_CONFIG="$work/docker"
 mkdir "$DOCKER_CONFIG"
 
-# A new package starts private. Reject existing public or unrelated packages.
+# Only update the existing public package linked to this repository.
 check_package() {
-  local status
-  status=$(curl -sS --max-time 15 -o "$work/package.json" -w '%{http_code}' \
+  curl -fsS --max-time 15 -o "$work/package.json" \
     -H @- https://api.github.com/users/Emmanuel-Torres/packages/container/checkers \
-    <<< "Authorization: Bearer $GH_TOKEN") || return 1
-  if [[ $1 == before && $status == 404 ]]; then return 0; fi
-  if [[ $status != 200 ]]; then
-    echo "Package metadata returned HTTP $status" >&2
-    return 1
-  fi
-  jq -e --arg repo "$GITHUB_REPOSITORY" \
-    '.visibility == "private" and .repository.full_name == $repo' "$work/package.json" >/dev/null
+    <<< "Authorization: Bearer $GH_TOKEN"
+  jq -e --arg repo "$GITHUB_REPOSITORY" '
+    if .visibility != "public" then error("Expected a public GHCR package")
+    elif .repository.full_name != $repo then error("Unexpected GHCR repository link")
+    else true end' "$work/package.json" >/dev/null
+  echo "Public package linked to $GITHUB_REPOSITORY"
 }
 
-check_package before || { echo "Cannot confirm package ownership and privacy" >&2; exit 1; }
+check_package
 docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
 docker tag "$image" "$tag"
 docker push "$tag" | tee "$work/push.log"
@@ -41,16 +38,12 @@ if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
   exit 1
 fi
 
-# Allow the package metadata to become visible after its first push.
-for attempt in 1 2 3 4 5; do
-  if check_package after; then break; fi
-  if [[ $attempt == 5 ]]; then
-    echo "Published package privacy or repository link could not be confirmed" >&2
-    exit 1
-  fi
-  sleep 3
-done
-echo "Private package linked to $GITHUB_REPOSITORY"
+check_package
+docker logout ghcr.io
+unset GH_TOKEN
+# Verify the same anonymous pull a deployment service will use.
+export DOCKER_CONFIG="$work/anonymous"
+mkdir "$DOCKER_CONFIG"
 ref="$registry@$digest"
 docker pull --platform linux/amd64 "$ref"
 pulled=$(docker image inspect --format '{{.Id}}' "$ref")
@@ -60,8 +53,7 @@ if [[ $pulled != "$image" ]]; then
   echo "Registry round trip changed the image ID" >&2
   exit 1
 fi
-docker logout ghcr.io
-unset GH_TOKEN DOCKER_CONFIG
+unset DOCKER_CONFIG
 bash scripts/verify-image.sh "$ref"
 
 # This is the only output a later deployment job may consume.

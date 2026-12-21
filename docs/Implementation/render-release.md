@@ -29,7 +29,7 @@ exact published image. Carry the full reference
 `ghcr.io/emmanuel-torres/checkers@sha256:<digest>` from verification through
 deployment and rollback. Never deploy by `latest` or rebuild a tested candidate.
 Use GHCR as the only release registry. The [cost and access assumptions](../release-plan.md#cost-and-registry-access)
-cover the public repository, private package and Render Free service.
+cover the public repository, public GHCR package and Render Free service.
 
 ## Checks shared across phases
 
@@ -303,8 +303,8 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
         `GITHUB_TOKEN` only after all checks pass. Keep Render credentials out of this job.
   - [x] **5.2.2** In that same job, tag the tested local ID as
         `ghcr.io/emmanuel-torres/checkers:sha-<full-commit-sha>` and push it. Link the package to
-        this repository and keep it private. Capture the registry manifest digest from the push.
-  - [x] **5.2.3** Pull the published reference by digest and compare the pulled image's local ID
+        this repository and verify public visibility. Capture the registry manifest digest from the push.
+  - [x] **5.2.3** Log out, pull anonymously by digest and compare the pulled image's local ID
         with the tested ID. Run the HTTP and live checks against the pulled image. Output the
         verified digest reference only on success. Save the commit, digest and workflow run together.
   - [x] **5.2.4** Keep verified images available in GHCR for redeployment. Protect the first candidate
@@ -318,7 +318,7 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
       does not exercise React routing.
 - [ ] 5.2 — Confirm a pull request, including a fork, cannot publish. Confirm a failed source or
       container check prevents the push. Inspect a successful `main` run for a single image build,
-      a private package and matching local IDs before and after the registry round trip.
+      a public package and matching local IDs before and after the registry round trip.
 - [x] 5.2 — Exercise a missing digest, a mismatched image and a failed post-pull check. Each must
       leave the candidate ineligible for deployment. A registry push alone must never trigger Render.
 
@@ -336,9 +336,14 @@ files ran on Docker Desktop. Two macOS in-app browser sessions at 1280 × 720 re
 `/room` independently after three turns. Both kept their seats, board and turn.
 The next move applied once, and both forms cleared after leaving.
 
+**5.2 visibility decision** — The [first main run](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50869644536)
+at `ab8ee1e` stopped after the push because the package was public. That version is
+unverified. The approved release plan now keeps the [Checkers package](https://github.com/Emmanuel-Torres/Checkers/pkgs/container/checkers)
+public and requires an anonymous pull by digest before accepting a candidate.
+
 **5.2 failure checks** — Local Docker and package API doubles exercised the
-[publication script](../../scripts/publish-image.sh). A PR, fork, other branch or public
-package was rejected before login. Missing and malformed digests, a different pulled ID
+[publication script](../../scripts/publish-image.sh). A PR, fork, other branch or unexpected
+package visibility was rejected before login. Missing and malformed digests, a different pulled ID
 and a failed post-pull test all left the verified output empty. Only the passing case
 emitted the expected digest. The [retention policy](../release-plan.md#cost-and-registry-access)
 keeps all GHCR versions. No workflow deletes images or invokes Render.
@@ -362,11 +367,10 @@ only. Keep the public domain unchanged.
 ### Detailed implementation
 
 - [ ] **6.1 Launch the first image on Render.**
-  - [ ] **6.1.1** Add a GHCR pull credential to Render using a GitHub classic personal access token
-        limited to `read:packages` with access to the private package. Document expiry and rotation
-        without recording the token. Keep it out of the game environment.
+  - [ ] **6.1.1** Confirm the verified public GHCR digest can still be pulled anonymously.
+        Leave Render's registry credential unset. Keep GitHub tokens out of the game environment.
   - [ ] **6.1.2** Choose **Existing Image** for one Free web service. Supply the verified Phase 5
-        digest reference, pull credential, production settings, runtime `PORT` and `/healthz`.
+        digest reference, production settings, runtime `PORT` and `/healthz`.
         Creation starts the initial deployment. Leave Git source builds and deploy hooks unused.
   - [ ] **6.1.3** Record the service ID, assigned URL, region, configured default digest and initial
         deployment ID. Always specify the intended digest for a manual release.
@@ -504,7 +508,7 @@ Use the working service from Phases 6–8. Keep the current public records in pl
 ### Validation and test coverage
 
 - [ ] 9.1 — Rehearse rollback and restoration at the service address. Verify Render can still pull both
-      digests with its read-only credential. Record the actual digest and deploy ID after each switch.
+      digests anonymously. Record the actual digest and deploy ID after each switch.
       Run health, static file, WebSocket and two-player checks on both versions.
 - [ ] 9.1 — Review free-tier limits, DNS access, the actual fallback target and the evidence for Phases
       6–8. Keep the domain unchanged if any release blocker or fallback remains unresolved.

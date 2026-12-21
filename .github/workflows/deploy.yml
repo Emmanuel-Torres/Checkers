@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/check-image
         id: candidate
-      - name: Push, pull by digest and verify the private image
+      - name: Push, pull anonymously by digest and verify the public image
         id: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
