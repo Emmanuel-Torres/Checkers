@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.StaticFiles;
 using checkers_api.Hubs;
 using checkers_api.Services;
 
@@ -42,9 +44,33 @@ builder.Services.AddSignalR(options =>
 
 var app = builder.Build();
 
+// Local development uses Vite. The published API has a copy of dist in wwwroot.
+if (Directory.Exists(app.Environment.WebRootPath))
+{
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".woff"] = "font/woff";
+    var clientFiles = new StaticFileOptions
+    {
+        ContentTypeProvider = contentTypes,
+        OnPrepareResponse = context =>
+        {
+            // Vite emits assets/<name>-<eight-character hash>.<extension>.
+            var path = context.Context.Request.Path.ToString();
+            var fingerprinted = Regex.IsMatch(path, @"^/assets/[^/]+-[A-Za-z0-9_-]{8}\.[a-zA-Z0-9]+$");
+            context.Context.Response.Headers.CacheControl = fingerprinted
+                ? "public, max-age=31536000, immutable"
+                : "no-cache";
+        }
+    };
+    app.UseStaticFiles(clientFiles);
+    app.MapFallbackToFile("/", "index.html", clientFiles);
+    app.MapFallbackToFile("/room", "index.html", clientFiles);
+}
+
 app.UseRouting();
 app.UseRateLimiter();
 
+app.MapGet("/healthz", () => Results.Text("ok"));
 app.MapHub<CheckersHub>("/hubs/checkers").RequireRateLimiting("hub-connect");
 
 app.Run();

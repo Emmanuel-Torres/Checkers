@@ -37,11 +37,12 @@ stores rooms in memory.
 
 ## 1. Package the client and server together
 
-Use a multi-stage Docker build for [Render's required `linux/amd64` platform](https://render.com/docs/deploying-an-image)
-with the repository root as the build context. The current [Compose file](../docker-compose.yml)
-gives each service its own source directory, so neither build can see both
-projects. Add a root Dockerfile and exclude local `.dotnet/`, `dist/`,
-dependencies, build output and local environment files from the context.
+The [root Dockerfile](../Dockerfile) builds one image for
+[Render's required `linux/amd64` platform](https://render.com/docs/deploying-an-image).
+The [build and run instructions](../README.md#run-the-release-image) use the
+repository root as the context. [Docker's ignore file](../.dockerignore) limits
+the inputs to the client and API sources, configuration and dependency manifests.
+The existing [Compose file](../docker-compose.yml) still uses per-project builds.
 
 | Stage | Work | Output |
 | --- | --- | --- |
@@ -54,32 +55,21 @@ DLLs and configuration outside it. No Node.js process, Nginx or SWAG is
 needed in the final image. Keep the existing Docker setup available through
 cutover, then retire it once the rollback path has been verified.
 
-### Proposed routing in Program.cs
+### Routing in Program.cs
 
-Keep the current service registrations and hub limits in [Program.cs](../src/checkers-api/Program.cs).
-The following illustrates the production routes. Configure trusted proxy
-handling before the limiter as described in section 3.
-
-```csharp
-app.UseStaticFiles();
-app.UseRouting();
-app.UseRateLimiter();
-
-app.MapHub<CheckersHub>("/hubs/checkers").RequireRateLimiting("hub-connect");
-app.MapGet("/healthz", () => Results.Ok("ok"));
-app.MapFallbackToFile("/", "index.html");
-app.MapFallbackToFile("/room", "index.html");
-
-app.Run();
-```
+[Program.cs](../src/checkers-api/Program.cs) serves the client when `wwwroot` is
+present. The [local release preview](../README.md#preview-the-single-port-release)
+uses the same layout as the release image. The health endpoint returns plain text
+`ok` outside the hub connection policy. Configure trusted proxy handling before
+the limiter as described in section 3.
 
 Use [static file middleware](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/static-files?view=aspnetcore-10.0)
 because Docker copies the assets into the runtime image after .NET publishes.
 Use [explicit fallback routes](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.staticfilesendpointroutebuilderextensions.mapfallbacktofile?view=aspnetcore-10.0)
-so a mistyped hub path cannot return HTML. Add future browser routes alongside
-the [React routes](../src/checkers-client/src/App.tsx). Remove the blank demo
-route and correct the manifest's placeholder name and missing icons before launch.
-Revalidate HTML on navigation and reserve long-lived caching for hashed assets.
+so a mistyped hub path cannot return HTML. Keep the server routes aligned with
+the [React routes](../src/checkers-client/src/App.tsx) for `/` and `/room`.
+HTML and unversioned files require revalidation. Files under `/assets/` with
+Vite's eight-character hash suffix are immutable for one year.
 
 During development, keep Vite on port 3000 and the API on port 5000 with
 the [existing proxy](../src/checkers-client/vite.config.ts). A frontend edit
@@ -179,9 +169,8 @@ registry and keep the active and rollback digests available there.
 
 ## Evidence so far
 
-A temporary .NET 10 Release publish with the existing client build copied
-into `wwwroot` served both browser routes, JavaScript, CSS, favicon, manifest
-and health endpoint on one port. Missing asset, hub and API paths returned
-404. All 19 client tests passed against that server, including the live
-SignalR contract. The Docker image, GHCR publishing, Render deployment,
-proxy behavior and public domain cutover remain to be implemented and verified.
+The local Release publish and [Phase 4 container](Implementation/render-release.md#phase-4--build-one-portable-docker-image)
+passed the HTTP, live SignalR and two-player checks. The non-root image worked
+with its default port 8080 and with `PORT=10000`. After a container restart,
+both players saw the room close and could start a new game. GHCR publishing,
+Render deployment, proxy behavior and public domain cutover remain pending.

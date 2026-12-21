@@ -1,7 +1,7 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phase 1 in review.** Local checks passed. See [PR #11](https://github.com/Emmanuel-Torres/Checkers/pull/11)
-for hosted results. The prior VM release remains unverified. Phases 2–11 are pending.
+**Status — Phases 2–4 verified locally.** Phase 1 CI passed on the pull request and on
+`main`. The prior VM release remains unverified. Phases 5–11 are pending.
 The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
@@ -72,7 +72,7 @@ Start here before merging release work. Preserve the Compose files and any worki
 - [ ] 1.1 — Verify the last working release against the VM or its deployment records before
       relying on it for rollback.
 - [x] 1.1 — Inspect both jobs on a pull request and confirm a failed check reports failure on GitHub.
-- [ ] 1.1 — Confirm the first push to `main` runs checks without
+- [x] 1.1 — Confirm the first push to `main` runs checks without
       invoking the VM, Compose, GHCR publication or Render.
 
 **Local evidence · December 21, 2026** — Used a clean source export of `8adf8ef` on macOS
@@ -87,6 +87,13 @@ the [failure check](https://github.com/Emmanuel-Torres/Checkers/actions/runs/508
 at `81cb112` failed only the temporary Vitest case. The Client job exited with code 1.
 The API job passed all 136 tests independently. The temporary test was removed before merge.
 
+The [clean PR run](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50862489445)
+at `184d54e` and the [first push to main](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50862761105)
+at `9753358` had identical source trees. Both ran the shared commands on GitHub-hosted
+Ubuntu 26.04 with read-only access. Both builds passed on each run, along with 18 client
+tests and 136 API tests. The live contract remains gated until Phase 5. Only Client and
+API ran. Neither workflow invoked the VM, Compose, GHCR publication or Render.
+
 **VM history** — The [old workflow at 372f1b5](https://github.com/Emmanuel-Torres/Checkers/blob/372f1b57d4160825ef30e4048f49cd59e08e4fae/.github/workflows/deploy.yml)
 is preserved. [Run 51](https://github.com/Emmanuel-Torres/Checkers/actions/runs/49884771969)
 was cancelled. GitHub returned no successful deployment runs or deployment records.
@@ -95,7 +102,7 @@ is a historical reference only. Neither revision is a verified rollback target.
 
 ### Completion criteria
 
-- [ ] **1.1** — Both events produce visible test results and neither deploys the app. Record the results
+- [x] **1.1** — Both events produce visible test results and neither deploys the app. Record the results
       and stop for review.
 
 ## Phase 2 — Prepare the public client
@@ -104,28 +111,43 @@ Keep the existing Home, Create / Join, waiting room and game screens.
 
 ### Summary
 
-- [ ] **2.1 Publish the supported routes and metadata.** Players see the Checkers Online name and
+- [x] **2.1 Publish the supported routes and metadata.** Players see the Checkers Online name and
       working assets in the browser.
 
 ### Detailed implementation
 
-- [ ] **2.1 Publish the supported routes and metadata.**
-  - [ ] **2.1.1** Remove the empty `/demo` route from [App.tsx](../../src/checkers-client/src/App.tsx)
+- [x] **2.1 Publish the supported routes and metadata.**
+  - [x] **2.1.1** Remove the empty `/demo` route from [App.tsx](../../src/checkers-client/src/App.tsx)
         and delete its unused view. Keep `/` and `/room` as the public browser routes.
-  - [ ] **2.1.2** Replace the sample names and missing icon references in
+  - [x] **2.1.2** Replace the sample names and missing icon references in
         [manifest.json](../../src/checkers-client/public/manifest.json). Use existing, correctly sized assets
         and the application's black background.
 
 ### Validation and test coverage
 
-- [ ] 2.1 — Run the client checks. Inspect the built manifest and resolve every listed icon against
+- [x] 2.1 — Run the client checks. Inspect the built manifest and resolve every listed icon against
       `dist/`. Confirm the browser loads the Home screen and Play opens the room form.
-- [ ] 2.1 — Verify both routes still work with Vite's development proxy and there is no remaining demo
+- [x] 2.1 — Verify both routes still work with Vite's development proxy and there is no remaining demo
       import.
+
+**Local evidence · December 21, 2026** — Tested the Phase 2 changes on top of `9753358`.
+In `src/checkers-client`, `npm ci`, `npm run build` and `npm test` passed with 18 offline tests.
+With the development API on port 5000 and Vite on 3000, rerunning `npm test` with
+`VITE_TEST_HUB` pointing at Vite's `/hubs/checkers` passed all 19 tests, including the
+two-client contract.
+
+The built HTML's assets resolved under `dist/`. Vite returned the same manifest and
+favicon with HTTP 200 and the expected content types. The ICO contains the original
+128 × 128 PNG unchanged. A search of the client source and build found no demo references
+or sample metadata.
+
+In the macOS in-app browser at 1280 × 720, Home loaded with its logo, Play opened
+`/room`, and refreshing that URL restored the form. Both Join and Create displayed
+their controls, and Back returned to Home.
 
 ### Completion criteria
 
-- [ ] **2.1** — The client build contains the intended public files and both supported screens open.
+- [x] **2.1** — The client build contains the intended public files and both supported screens open.
       Record the results and stop for review.
 
 ## Phase 3 — Serve React and SignalR on one port
@@ -134,38 +156,59 @@ Use the Phase 2 build in a temporary publish directory. This phase can be review
 
 ### Summary
 
-- [ ] **3.1 Serve the game from ASP.NET Core.** A player can visit or reload a room on the same host
+- [x] **3.1 Serve the game from ASP.NET Core.** A player can visit or reload a room on the same host
       that runs the game.
-- [ ] **3.2 Expose a health endpoint.** The hosting service can tell whether the API is responding.
+- [x] **3.2 Expose a health endpoint.** The hosting service can tell whether the API is responding.
 
 ### Detailed implementation
 
-- [ ] **3.1 Serve the game from ASP.NET Core.**
-  - [ ] **3.1.1** Enable static file serving from `wwwroot` in
+- [x] **3.1 Serve the game from ASP.NET Core.**
+  - [x] **3.1.1** Enable static file serving from `wwwroot` in
         [Program.cs](../../src/checkers-api/Program.cs). Keep hub routing, the connection policy and
         command limits intact.
-  - [ ] **3.1.2** Map only `/` and `/room` to `index.html` without redirecting. Revalidate the HTML on
+  - [x] **3.1.2** Map only `/` and `/room` to `index.html` without redirecting. Revalidate the HTML on
         navigation. Apply long-lived immutable caching only to fingerprinted assets.
-  - [ ] **3.1.3** Document how to place the contents of Vite's `dist/` under the published API's
+  - [x] **3.1.3** Document how to place the contents of Vite's `dist/` under the published API's
         `wwwroot/` for local testing. Keep generated assets out of source control.
-- [ ] **3.2 Expose a health endpoint.**
-  - [ ] **3.2.1** Map `GET /healthz` to a small HTTP 200 response outside the hub policy. Do not
+- [x] **3.2 Expose a health endpoint.**
+  - [x] **3.2.1** Map `GET /healthz` to a small HTTP 200 response outside the hub policy. Do not
         allocate a room, open a hub connection or expose configuration.
 
 ### Validation and test coverage
 
-- [ ] 3.1 — Add API routing coverage. Run the API checks and exercise a Release publish containing real
+- [x] 3.1 — Add API routing coverage. Run the API checks and exercise a Release publish containing real
       client files. Compare HTML for both paths, load the referenced assets and check content types and
       cache headers.
-- [ ] 3.1 — Require 404s for missing files, unknown hub and API paths, and requests for private
+- [x] 3.1 — Require 404s for missing files, unknown hub and API paths, and requests for private
       configuration. Run the live contract and two-player game against the published API. Keep local
       Vite on 3000 and the API on 5000.
-- [ ] 3.2 — Verify that repeated health requests return 200 with the expected body, even when the hub
+- [x] 3.2 — Verify that repeated health requests return 200 with the expected body, even when the hub
       connection budget is exhausted.
+
+**Local evidence · December 21, 2026** — Tested the Phase 2 and 3 changes on top of
+`9753358`. The shared Release build had no warnings or errors. All 151 API tests passed,
+including [routing](../../src/checkers-api.tests/Integration/ClientRoutingTests.cs) and
+the hub limit test. The shared client build and 18 offline tests passed. All 19 tests
+passed against both the [single-port Release publish](../../README.md#preview-the-single-port-release)
+and the Vite proxy on 3000 with the development API on 5000.
+
+Both browser routes returned the built HTML without redirects. Conditional requests
+returned 304. Every published client file matched the build and its expected media type.
+Only fingerprinted assets received one-year immutable caching. All 13 missing or private
+paths tested returned 404. Three health requests returned 200 and `ok` between two hub
+negotiations that returned 429.
+
+**Two-player check** — Two macOS in-app browser sessions at 1280 × 720 used the same
+published API on port 5080. A temporary loopback relay interrupted only the guest.
+After five turns, a guest reload retained `/room` and the seat. A separate 6.5-second
+outage showed the pause and reconnect dialogs. Both boards and the turn matched after
+recovery. The next move applied once. The 28-turn game included promotion, multiple
+jumps and matching win/loss screens. A rematch reset the board. After leaving and
+dismissing the closure notice, both tabs reloaded to the room form.
 
 ### Completion criteria
 
-- [ ] **3.1–3.2** — One running API serves both screens, gameplay and health. Refresh preserves the room
+- [x] **3.1–3.2** — One running API serves both screens, gameplay and health. Refresh preserves the room
       URL and a live seat. Record the results and stop for review.
 
 ## Phase 4 — Build one portable Docker image
@@ -174,34 +217,62 @@ Use the routing and publish layout from Phase 3. Preserve the existing per-proje
 
 ### Summary
 
-- [ ] **4.1 Package the complete game.** A clean checkout produces one image that runs the site on a
+- [x] **4.1 Package the complete game.** A clean checkout produces one image that runs the site on a
       chosen port.
 
 ### Detailed implementation
 
-- [ ] **4.1 Package the complete game.**
-  - [ ] **4.1.1** Use the repository as the Docker context. Extend
+- [x] **4.1 Package the complete game.**
+  - [x] **4.1.1** Use the repository as the Docker context. Extend
         [.dockerignore](../../.dockerignore) to exclude local SDKs, environment files, credentials, dependencies
         and generated output, including `.dotnet/` and `dist/`.
-  - [ ] **4.1.2** Add a root `Dockerfile` with separate Node.js 24 client and .NET 10 SDK publish
+  - [x] **4.1.2** Add a root [Dockerfile](../../Dockerfile) with separate Node.js 24 client and .NET 10 SDK publish
         stages. Install from the lockfile and publish the API in Release mode.
-  - [ ] **4.1.3** Copy published API files to `/app/` and the contents of `dist/` to `/app/wwwroot/` in
+  - [x] **4.1.3** Copy published API files to `/app/` and the contents of `dist/` to `/app/wwwroot/` in
         the ASP.NET Core 10 runtime stage. Run only the API as a non-root user. Target `linux/amd64`
         for the release image, including when developing on an ARM machine.
-  - [ ] **4.1.4** Bind the container to `0.0.0.0` using the runtime `PORT`. Document a local default and
-        example build and run commands in the README. Preserve development launch settings.
+  - [x] **4.1.4** Bind the container to `0.0.0.0` using the runtime `PORT`. Document a local default and
+        [build and run commands](../../README.md#run-the-release-image). Preserve development launch settings.
 
 ### Validation and test coverage
 
-- [ ] 4.1 — Build from the repository root without local build outputs. Start the same image with the
+- [x] 4.1 — Build from the repository root without local build outputs. Start the same image with the
       default port and a different supplied port. Check the process user and ensure the final image
       excludes Node.js, SDKs, Nginx and source trees.
-- [ ] 4.1 — Repeat the Phase 3 HTTP checks, live contract and two-player game against the container.
+- [x] 4.1 — Repeat the Phase 3 HTTP checks, live contract and two-player game against the container.
       Restart it and verify the client reports a lost room and allows a new game.
+
+**Local evidence · December 21, 2026** — Tested the Phase 2–4 working tree on top of
+`9753358` using Docker Desktop on Apple Silicon. Buildx checks passed without warnings.
+All 112 files in the filtered context matched tracked source paths. No local build outputs
+were included. The cached SDK was too old for `global.json`, so the build refreshes base
+images with `--pull`.
+
+```sh
+docker buildx build --platform linux/amd64 --pull --load -t checkers-online:phase-4 .
+```
+
+Both runs used local image ID
+`sha256:dca3b5b1e5bbbce002237cfba787fc5a954f071e3151348bd4a079ee0fd96ad5`.
+With the default port and with `PORT=10000`, Kestrel listened on `0.0.0.0` at 8080
+and 10000 respectively. In both containers, `dotnet` ran as PID 1 with UID 1654.
+There were no mounts, SDKs, Node.js, Nginx or application source trees.
+
+Both ports passed the Phase 3 HTTP checks, including asset bytes and media types,
+cache headers, 304 revalidation and all 13 expected 404s. The client build and 18
+offline tests passed. With `VITE_TEST_HUB` set for each container, all 19 tests passed
+on each run. Health returned `200 ok` three times while negotiations returned 429.
+
+**Two-player check** — Two macOS in-app browser sessions at 1280 × 720 played through
+the default-port container. A reload on turn five and a separate nine-second guest
+network interruption preserved the seat, board and turn. The next move applied once.
+The 28-turn game, rematch and leave checks passed. Restarting the container during
+another game produced a room-closed notice for both players. They started a fresh game,
+exchanged moves and left. Both sessions reloaded to empty room forms.
 
 ### Completion criteria
 
-- [ ] **4.1** — A single non-root image works on either port with no host-mounted files or other
+- [x] **4.1** — A single non-root image works on either port with no host-mounted files or other
       services. Record the results and stop for review.
 
 ## Phase 5 — Test and publish one release image

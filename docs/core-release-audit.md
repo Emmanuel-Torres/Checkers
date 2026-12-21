@@ -83,7 +83,7 @@ deployed proxy path was reviewed from configuration only.
 | --- | --- |
 | Leaving a paused game | [RoomView](../src/checkers-client/src/views/Room/RoomView.tsx#L117) calls leave directly while the opponent reconnects. One tap ends the match for both players. Reuse the active-game confirmation unless immediate exit is intentional. |
 | Rules and draws | [Game](../src/checkers-api/Models/GameLogic/Game.cs#L60) allows optional and partial captures and continued jumps after promotion. The rules are consistent with the existing implementation. Explain them to players. Repeated king moves can continue indefinitely. Decide whether to offer an agreed draw or leave that for a later version. |
-| Browser metadata and navigation | The [manifest](../src/checkers-client/public/manifest.json#L2) still names Create React App and references two absent PNGs. [App](../src/checkers-client/src/App.tsx#L9) exposes a blank demo and has no fallback for unknown paths. Correct the metadata and route these visitors home. |
+| Browser metadata and navigation | [Phase 2](Implementation/render-release.md#phase-2--prepare-the-public-client) corrected the manifest and removed the blank demo. [Phase 3](Implementation/render-release.md#phase-3--serve-react-and-signalr-on-one-port) serves `/` and `/room` as browser routes and returns 404 for unknown paths. |
 
 ## Original audit verification
 
