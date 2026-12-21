@@ -96,7 +96,8 @@ deployment step until Phase 6.
    it to `ghcr.io/emmanuel-torres/checkers` using the workflow's
    [`GITHUB_TOKEN`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
    The [publication script](../scripts/publish-image.sh) checks the package's
-   visibility and repository link and captures the manifest digest from the push. Pull by
+   public visibility and repository link and captures the manifest digest from the push.
+   Log out of GHCR and use a fresh Docker configuration to pull anonymously by
    `ghcr.io/emmanuel-torres/checkers@sha256:<digest>`, confirm the local
    image ID matches the tested image and repeat the HTTP and live checks.
    The digest identifies the image contents even if a tag moves. Only a passing
@@ -114,9 +115,11 @@ deployment step until Phase 6.
 The [Checkers repository](https://github.com/Emmanuel-Torres/Checkers) is public,
 so [standard GitHub-hosted runners](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 are free. [GHCR currently includes image storage and bandwidth at no charge](https://docs.github.com/en/billing/concepts/product-billing/github-packages).
-Keep the package private by default. Render can [pull a private GHCR image](https://render.com/docs/deploying-an-image)
-with a read-only `read:packages` credential. Keep that credential in Render
-and the Render API key in a [GitHub deployment environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+The [Checkers package](https://github.com/Emmanuel-Torres/Checkers/pkgs/container/checkers)
+is public. Anyone can pull the image. Keep secrets out of its layers and
+leave the registry credential unset in Render. Only the trusted publication
+job needs package write access. Store the Render API key in a
+[GitHub deployment environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 restricted to `main`.
 
 The existing Docker Hub account is an alternative if we change registries.
