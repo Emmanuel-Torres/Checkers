@@ -1,6 +1,6 @@
 import WaitingDots from "../../components/ui/waiting-dots/WaitingDots";
 import useRoomCode from "../../hooks/useRoomCode";
-import back from "../../assets/back-icon.svg";
+import LeaveRoomButton from "../../components/room/leave-room/LeaveRoomButton";
 import copy from "../../assets/copy.png";
 import guest from "../../assets/guest.png";
 import host from "../../assets/host.png";
@@ -21,9 +21,7 @@ export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, on
 
     return (
         <main className={styles.container}>
-            <button className={styles.back} onClick={onLeave}>
-                <img src={back} alt="Leave room" draggable={false} />
-            </button>
+            <LeaveRoomButton onLeave={onLeave} />
             <div className={styles.content}>
                 <h1>Waiting Room</h1>
                 <div className={styles.players}>
@@ -39,24 +37,27 @@ export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, on
                         <img className={roomGuest ? styles.guest : styles.waiting}
                             src={roomGuest ? guest : waiting} alt="" draggable={false} />
                         <strong>{roomGuest?.name ?? <>Waiting<WaitingDots /></>}</strong>
-                        {roomGuest && "Guest"}
+                        Guest
                     </div>
                 </div>
-                {isRoomOwner && (
-                    <>
-                        Room code
-                        <button className={styles.code} onClick={copyCode} aria-label={`Copy room code ${roomId}`}>
-                            {roomId}
-                            <img src={copy} alt="" draggable={false} />
-                        </button>
-                        <div className={styles.hint} role="status">
-                            {feedback || (roomGuest ? "Tap to copy" : "Tap to copy and send to a friend")}
-                        </div>
-                    </>
-                )}
-                {roomGuest && (isRoomOwner
-                    ? <button className={styles.start} onClick={onStartGame}>Start Game</button>
-                    : <p role="status">Waiting for the host to start<WaitingDots /></p>)}
+                <div className={styles.action}>
+                    {!isRoomOwner ? (
+                        <p role="status">Waiting for the host to start<WaitingDots /></p>
+                    ) : roomGuest ? (
+                        <button className={styles.start} onClick={onStartGame}>Start Game</button>
+                    ) : (
+                        <>
+                            Room code
+                            <button className={styles.code} onClick={copyCode} aria-label={`Copy room code ${roomId}`}>
+                                {roomId}
+                                <img src={copy} alt="" draggable={false} />
+                            </button>
+                            <div className={styles.hint} role="status">
+                                {feedback || "Tap to copy and send to a friend"}
+                            </div>
+                        </>
+                    )}
+                </div>
             </div>
         </main>
     );

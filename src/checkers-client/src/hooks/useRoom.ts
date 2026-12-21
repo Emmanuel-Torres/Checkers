@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import Location from "../models/game/location";
 import Move from "../models/game/move";
 import { commandMessage } from "../models/helper/commandResult";
-import { command, listen, type Commands, type MoveOptions } from "../models/helper/hub-methods";
-import { acceptGame, optionsForBoard, type Membership } from "../models/game/gameUpdates";
+import { command, listen, type Commands, type MoveOptions, type SessionEndReason } from "../models/helper/hub-methods";
+import { acceptGame, acceptRoom, optionsForBoard, PendingSession, type Membership } from "../models/game/gameUpdates";
 import RoomInfo from "../models/room/roomInfo";
 import GameInfo from "../models/game/gameInfo";
 import Player from "../models/game/player";
 
-type Status = "connecting" | "ready" | "reconnecting" | "offline" | "expired" | "ended" | "kicked";
+type Status = "connecting" | "ready" | "reconnecting" | "offline";
+type RoomExit = "expired" | "ended" | "kicked";
 const sessionKey = "checkers.recovery";
 const retryDelays = [0, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000];
 
@@ -20,10 +21,14 @@ function readToken() {
 
 export default function useRoom() {
     const connection = useRef<HubConnection | null>(null);
+    const stopConnection = useRef<() => void>(undefined);
     const token = useRef<string | null>(null);
     const membership = useRef<Membership | null>(null);
+    const pendingSession = useRef<PendingSession | undefined>(undefined);
+    const [hasSession, setHasSession] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const [status, setStatus] = useState<Status>("connecting");
+    const [roomExit, setRoomExit] = useState<RoomExit>();
     const [error, setError] = useState<string>();
     const [submitting, setSubmitting] = useState(false);
     const pending = useRef(new Set<string>());
@@ -34,27 +39,43 @@ export default function useRoom() {
 
     function remember(value: string | null) {
         token.current = value;
+        setHasSession(!!value);
         try {
             if (value) sessionStorage.setItem(sessionKey, value);
             else sessionStorage.removeItem(sessionKey);
         } catch { /* In-memory recovery still works with storage disabled. */ }
     }
 
-    function clearRoom(next: Status) {
-        membership.current = null;
-        setError(undefined);
-        remember(null);
+    function dismiss() {
+        setRoomExit(undefined);
         setPlayer(undefined);
         setRoomInfo(undefined);
         setGameInfo(undefined);
+    }
+
+    function clearRoom(next: RoomExit | "ready") {
+        pendingSession.current = undefined;
+        membership.current = null;
+        setError(undefined);
+        remember(null);
         setMoveOptions(undefined);
-        setStatus(next);
+        setStatus("ready");
+
+        // Keep the last position visible until the player exits, even if the hub reconnects.
+        if (next === "ready" || next === "kicked") dismiss();
+        if (next !== "ready") setRoomExit(next);
+    }
+
+    function endSession(reason: SessionEndReason) {
+        if (reason === "Kicked") clearRoom("kicked");
+        else clearRoom(reason === "OpponentLeft" ? "ended" : "ready");
     }
 
     useEffect(() => {
         let disposed = false;
         let timer: number | undefined;
         token.current ??= readToken();
+        setHasSession(!!token.current);
         setStatus(token.current ? "reconnecting" : "connecting");
         const hub = new HubConnectionBuilder()
             .withUrl("/hubs/checkers")
@@ -64,34 +85,33 @@ export default function useRoom() {
         connection.current = hub;
 
         listen(hub, "SendSessionAsync", (session) => {
-            if (disposed) return;
+            if (disposed || !pendingSession.current) return;
+            const { active, game, reason } = pendingSession.current.resolve(session);
+            pendingSession.current = undefined;
+            if (reason) return endSession(reason);
+
             setError(undefined);
-            membership.current = { playerId: session.player.playerId, room: session.room, gameRevision: session.room.revision };
+            membership.current = active;
             remember(session.token);
             setPlayer(session.player);
-            setRoomInfo(session.room);
-            setGameInfo(session.game ?? undefined);
+            setRoomInfo(active.room);
+            setGameInfo(game);
             setMoveOptions(undefined);
             setStatus("ready");
         });
         listen(hub, "SendRoomInfoAsync", (room) => {
-            const active = membership.current;
-            if (disposed || !active || room.revision <= active.room.revision) return;
-            if (active.playerId !== room.roomOwner.playerId && active.playerId !== room.roomGuest?.playerId) return;
-
-            // A delayed pause or vacant-seat update must not replace a newer occupant.
-            if (room.roomGuest?.playerId !== active.room.roomGuest?.playerId) {
-                active.gameRevision = room.revision;
-                setGameInfo(undefined);
-            }
-            active.room = room;
-            setError(undefined);
+            if (disposed) return;
+            if (pendingSession.current) return pendingSession.current.receiveRoom(room);
+            const update = acceptRoom(membership.current, room);
+            if (!update) return;
+            if (update === "guestChanged") setGameInfo(undefined);
             setRoomInfo(room);
             setMoveOptions(undefined);
         });
         listen(hub, "SendGameInfoAsync", (game) => {
-            if (disposed || !acceptGame(membership.current, game)) return;
-            setError(undefined);
+            if (disposed) return;
+            if (pendingSession.current) return pendingSession.current.receiveGame(game);
+            if (!acceptGame(membership.current, game)) return;
             setGameInfo(game);
             setMoveOptions(undefined);
         });
@@ -99,9 +119,9 @@ export default function useRoom() {
             if (!disposed) setMoveOptions(options);
         });
         listen(hub, "SendSessionEndedAsync", (playerId, reason) => {
-            if (disposed || membership.current?.playerId !== playerId) return;
-            if (reason === "Kicked") clearRoom("kicked");
-            else clearRoom(reason === "OpponentLeft" ? "ended" : "ready");
+            if (disposed) return;
+            if (pendingSession.current) return pendingSession.current.receiveEnd(playerId, reason);
+            if (membership.current?.playerId === playerId) endSession(reason);
         });
 
         async function restore() {
@@ -110,18 +130,25 @@ export default function useRoom() {
                 setStatus("ready");
                 return;
             }
+            const recovery = new PendingSession();
+            pendingSession.current = recovery;
             try {
                 const result = await command(hub, "ResumeSessionAsync", token.current);
-                if (disposed || result.success) return;
+                // A delivered snapshot or a new connection supersedes this acknowledgment.
+                if (disposed || pendingSession.current !== recovery) return;
                 if (result.errorCode === "SessionExpired") clearRoom("expired");
                 else setStatus("offline");
             } catch {
-                if (!disposed && hub.state === HubConnectionState.Connected) setStatus("offline");
+                if (!disposed && pendingSession.current === recovery && hub.state === HubConnectionState.Connected)
+                    setStatus("offline");
+            } finally {
+                if (pendingSession.current === recovery) pendingSession.current = undefined;
             }
         }
 
         hub.onreconnecting(() => {
             if (disposed) return;
+            pendingSession.current = undefined;
             setMoveOptions(undefined);
             setStatus("reconnecting");
         });
@@ -141,17 +168,21 @@ export default function useRoom() {
         }
         // Let a Strict Mode cleanup cancel the initial start before negotiating.
         timer = window.setTimeout(() => void start(), 0);
-        return () => {
+        function stop() {
+            if (disposed) return;
             disposed = true;
+            pendingSession.current = undefined;
             window.clearTimeout(timer);
             connection.current = null;
             void hub.stop();
-        };
+        }
+        stopConnection.current = stop;
+        return stop;
     }, [attempt]);
 
     const invoke = async <K extends keyof Commands>(method: K, ...args: Commands[K]) => {
         const hub = connection.current;
-        if (status !== "ready" || hub?.state !== HubConnectionState.Connected) return;
+        if (roomExit || status !== "ready" || hub?.state !== HubConnectionState.Connected) return;
 
         const sender = membership.current?.playerId;
         const form = method === "CreateRoomAsync" || method === "JoinRoomAsync";
@@ -160,7 +191,11 @@ export default function useRoom() {
         const track = method !== "GetValidMovesAsync";
         if (track && pending.current.has(key)) return;
         if (track) pending.current.add(key);
-        if (form) setSubmitting(true);
+        const joining = form ? new PendingSession() : undefined;
+        if (joining) {
+            pendingSession.current = joining;
+            setSubmitting(true);
+        }
         setError(undefined);
 
         try {
@@ -186,6 +221,7 @@ export default function useRoom() {
             if (hub === connection.current && hub.state === HubConnectionState.Connected)
                 setError(commandMessage());
         } finally {
+            if (joining && pendingSession.current === joining) pendingSession.current = undefined;
             if (track) pending.current.delete(key);
             if (form) setSubmitting(false);
         }
@@ -195,7 +231,7 @@ export default function useRoom() {
     const options = optionsForBoard(gameInfo, moveOptions);
     return {
         error, submitting, clearError: () => setError(undefined),
-        status, retry: () => setAttempt(n => n + 1), dismiss: () => setStatus("ready"),
+        status: roomExit ?? status, retry: () => setAttempt(n => n + 1), dismiss,
         player, isRoomOwner: !!player && player.playerId === roomInfo?.roomOwner.playerId,
         roomInfo, gameInfo, validMoves: options?.choices ?? [],
         createRoom: (name: string) => invoke("CreateRoomAsync", name, null),
@@ -207,5 +243,11 @@ export default function useRoom() {
             return invoke("MakeMoveAsync", { gameId: options.gameId, revision: options.revision, moves });
         },
         exitGame: () => invoke("LeaveRoomAsync"),
+        hasSession,
+        abandonSession: () => {
+            // Ignore any in-flight resume reply before removing the recovery token.
+            stopConnection.current?.();
+            clearRoom("ready");
+        },
     };
 }

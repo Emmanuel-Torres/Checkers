@@ -1,16 +1,21 @@
 import { FC, FormEvent, useState } from "react";
 import styles from "./RoomForm.module.css";
 
+const maxNameLength = 20;
+
+// Match the server's UTF-16 limit without splitting a pasted surrogate pair.
+function limitName(value: string) {
+    return value.slice(0, maxNameLength).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 type Props = {
     mode: "Create" | "Join";
-    error?: string;
     submitting: boolean;
-    clearError: () => void;
     onJoinRoom: (roomId: string, name: string) => void;
     onCreateRoom: (name: string) => void;
 };
 
-const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, error, submitting, clearError }) => {
+const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, submitting }) => {
     const [name, setName] = useState("");
     const [code, setCode] = useState("");
     const [nameTouched, setNameTouched] = useState(false);
@@ -30,12 +35,12 @@ const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, error, submitting
     }
 
     return (
-        <form className={styles.form} onSubmit={submit} onChange={clearError} aria-busy={submitting} noValidate>
+        <form className={styles.form} onSubmit={submit} aria-busy={submitting} noValidate>
             <div>
                 <label htmlFor="name">Your name</label>
-                <input id="name" value={name} readOnly={submitting} autoComplete="nickname" placeholder="e.g. Sally"
+                <input id="name" value={name} maxLength={maxNameLength} readOnly={submitting} autoComplete="nickname" placeholder="e.g. Sally"
                     required aria-invalid={nameTouched && invalidName} aria-describedby="name-error"
-                    onChange={event => setName(event.target.value)} onBlur={() => setNameTouched(true)} />
+                    onChange={event => setName(limitName(event.target.value))} onBlur={() => setNameTouched(true)} />
                 <div id="name-error" role="alert">
                     {nameTouched && invalidName && "Enter your name."}
                 </div>
@@ -52,10 +57,10 @@ const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, error, submitting
                             onBlur={() => setCodeTouched(true)} />
                     </div>
                     <div id="code-error" role="alert">
-                        {codeTouched && invalidCode ? "Enter all 5 characters." : joining && error}
+                        {codeTouched && invalidCode && "Enter all 5 characters."}
                     </div>
                 </div>
-                {!joining && (error ? <p role="alert">{error}</p> : <p>You’ll get a code to share with a friend.</p>)}
+                {!joining && <p>You’ll get a code to share with a friend.</p>}
             </div>
             <button type="submit" disabled={submitting}>{mode} Room</button>
         </form>

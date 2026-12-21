@@ -1,22 +1,21 @@
 import trophy from "../../assets/game/trophy.png";
 import brokenCrown from "../../assets/game/broken-crown.png";
-import RoomInfoComponent from "../../components/room/room-info/RoomInfoComponent";
+import LeaveRoomButton from "../../components/room/leave-room/LeaveRoomButton";
 import WaitingDots from "../../components/ui/waiting-dots/WaitingDots";
 import styles from "./GameOverView.module.css";
 
 type Props = {
     won: boolean;
     name: string;
-    roomId: string;
     isRoomOwner: boolean;
     onPlayAgain: () => void;
     onLeave: () => void;
 };
 
-export default function GameOverView({ won, name, roomId, isRoomOwner, onPlayAgain, onLeave }: Props) {
+export default function GameOverView({ won, name, isRoomOwner, onPlayAgain, onLeave }: Props) {
     return (
         <main className={styles.container}>
-            <RoomInfoComponent roomId={roomId} isRoomOwner={isRoomOwner} onLeave={onLeave} />
+            <LeaveRoomButton onLeave={onLeave} />
             <div className={styles.result}>
                 <img className={won ? styles.trophy : undefined}
                     src={won ? trophy : brokenCrown} draggable={false} alt="" />

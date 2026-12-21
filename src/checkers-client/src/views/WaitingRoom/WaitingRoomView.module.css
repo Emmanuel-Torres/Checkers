@@ -13,23 +13,6 @@
   -webkit-user-select: none;
 }
 
-.container button {
-  border: 0;
-  padding: 0;
-  background: transparent;
-}
-
-.container button:focus-visible {
-  outline: 2px solid var(--orchid);
-  outline-offset: 5px;
-}
-
-.back {
-  position: absolute;
-  top: 0.875rem;
-  left: 0.875rem;
-}
-
 .content {
   width: min(100%, 22rem);
   margin: auto;
@@ -88,7 +71,9 @@
   display: block;
   font-size: 3.85cqw;
   margin: 0.75rem 0 0.25rem;
-  overflow-wrap: anywhere;
+  min-height: 2.5em;
+  word-break: break-all;
+  text-wrap: balance;
 }
 
 .vs {
@@ -96,13 +81,30 @@
   font-size: 7cqw;
 }
 
+/* Reserve the code label and copy hint even after the guest arrives. */
+.action {
+  display: grid;
+  grid-template-rows: 1.5rem 19cqw 2.5rem;
+  row-gap: 1.25rem;
+}
+
+.action > button, .action p {
+  grid-row: 2;
+}
+
+.action p {
+  margin: auto;
+}
+
 .content button {
+  border: 0;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 85%;
   min-height: 19cqw;
-  margin: 1.125rem auto 0;
+  margin: 0 auto;
   background: var(--orchid);
   color: var(--ink);
   box-shadow: 0 0 0 4px var(--ink), 6px 6px 0 4px var(--violet);
@@ -121,18 +123,22 @@
   background: var(--lavender);
 }
 
+.content button:focus-visible {
+  outline: 2px solid var(--orchid);
+  outline-offset: 5px;
+}
+
 .content button:active {
   transform: translate(4px, 4px);
   box-shadow: 0 0 0 4px var(--ink), 2px 2px 0 4px var(--violet);
 }
 
 .hint {
-  margin-top: 1.5rem;
+  grid-row: 3;
   font-size: max(0.875rem, 4.65cqw);
 }
 
-.content .start, .content p {
-  margin: 2rem auto 0;
+.content .start, .action p {
   font-size: 6cqw;
   letter-spacing: normal;
 }
@@ -140,5 +146,5 @@
 @media (max-height: 650px) {
   .container { padding-block: 3.5rem 2rem; }
   .players { margin-block: 1.75rem; }
-  .content .start, .content p { margin-top: 1rem; }
+  .action { row-gap: 1rem; }
 }

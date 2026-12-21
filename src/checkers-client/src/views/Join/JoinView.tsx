@@ -21,7 +21,7 @@ const JoinView: FC<Props> = (props) => {
                 <div className={styles.modes} role="group" aria-label="Room action">
                     {(["Create", "Join"] as const).map(action => (
                         <button key={action} type="button" aria-pressed={mode === action}
-                            disabled={props.submitting} onClick={() => { props.clearError(); setMode(action); }}>
+                            disabled={props.submitting} onClick={() => setMode(action)}>
                             {action}
                         </button>
                     ))}
