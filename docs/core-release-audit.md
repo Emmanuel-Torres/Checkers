@@ -47,7 +47,7 @@ the live contract, and 136 backend tests passed.
 
 ## 2. High · The deployment shares a connection budget across players
 
-The checked-in path is [SWAG](../default.conf#L16) to
+The original VM path is [SWAG](../default.conf#L16) to
 [client Nginx](../src/checkers-client/default.conf#L18) to
 [Kestrel](../src/checkers-api/Program.cs#L19). The API keys its 60 starts per
 minute on the immediate peer address. No forwarded-address processing runs
@@ -56,12 +56,17 @@ the same Nginx peer share that allowance. New sessions and reconnects can
 receive HTTP 429 together, potentially outlasting the 30-second recovery
 window. Existing game moves do not consume this budget.
 
-**Acceptance checks** — Apply the per-player-network limit where the client
-address is known, or configure the trusted proxy chain end to end. In staging,
-exhaust one test address's allowance and verify an independent address can
-still join and resume. Confirm WebSocket upgrade and a complete turn through
-both proxies. The local integration suite verified the 429 threshold. The
-deployed proxy path was reviewed from configuration only.
+**Phase 7 · December 21, 2026** — On the [reviewed Free service](Implementation/render-release.md#phase-7--keep-connection-limits-independent),
+[the limiter](../src/checkers-api/Hubs/ConnectionNetwork.cs) uses one Cloudflare
+client address. Missing, malformed or repeated values fall back to the socket
+peer. Direct connections ignore forwarding headers. IPv4 and its IPv6-mapped
+form share a budget. Players sharing a public address still share 60 starts
+per minute. The existing 40 commands per five seconds remain per connection.
+
+**Open until hosted verification** — Local Kestrel tests accepted 60 starts,
+rejected the next with 429 and admitted another simulated address. Verify a
+second network can join and resume while the first receives 429, an existing
+game continues and new connections recover after the window resets.
 
 ## Release checklist
 

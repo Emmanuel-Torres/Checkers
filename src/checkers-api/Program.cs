@@ -18,6 +18,12 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxConcurrentUpgradedConnections = 512;
 });
 builder.Services.AddSingleton(TimeProvider.System);
+var trustRenderEdge = builder.Environment.IsProduction() &&
+    builder.Configuration["RENDER"] == "true" &&
+    builder.Configuration["RENDER_SERVICE_TYPE"] == "web" &&
+    builder.Configuration["TrustedRenderFreeServiceId"] is { Length: > 0 } serviceId &&
+    builder.Configuration["RENDER_SERVICE_ID"] == serviceId;
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -29,7 +35,8 @@ builder.Services.AddRateLimiter(options =>
         if (!negotiate && !string.IsNullOrEmpty(request.Query["id"]))
             return RateLimitPartition.GetNoLimiter("transport");
 
-        return RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "local",
+        var network = ConnectionNetwork.GetKey(context, trustRenderEdge);
+        return RateLimitPartition.GetFixedWindowLimiter(network,
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) });
     });
 });

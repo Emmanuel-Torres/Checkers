@@ -169,11 +169,11 @@ If the protected set cannot be established, leave all versions in place.
   Kestrel bind to `0.0.0.0` on Render's `PORT` at runtime.
   Set [HTTP health checks](https://render.com/docs/health-checks) to `/healthz`.
   Test the assigned `onrender.com` address first.
-- **Release blocker** — Resolve the [shared connection budget](core-release-audit.md#2-high--the-deployment-shares-a-connection-budget-across-players).
-  Confirm the actual proxy chain and how it supplies client addresses.
-  Configure [trusted forwarding](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0)
-  before rate limiting, or enforce the limit at a trusted edge. Never trust
-  arbitrary client-supplied addresses. Verify with two independent networks
+- **Release blocker** — Verify the [connection budget](core-release-audit.md#2-high--the-deployment-shares-a-connection-budget-across-players).
+  [Phase 7](Implementation/render-release.md#phase-7--keep-connection-limits-independent)
+  trusts Cloudflare's single client address only on the reviewed Free service.
+  Disable that trust before switching plans or adding another ingress path.
+  Verify with two independent networks
   that one hitting the 60-start limit receives HTTP 429 while the other
   can still join and reconnect.
 - Test [WebSockets](https://render.com/docs/websocket) over HTTPS with two
@@ -216,5 +216,7 @@ both players saw the room close and could start a new game.
 [Phase 5](Implementation/render-release.md#phase-5--test-and-publish-one-release-image)
 verified a public GHCR digest with matching pre-push and post-pull image IDs.
 The [first Render release](https://checkers-online-iult.onrender.com) passed HTTP,
-WebSocket and two-player Safari checks. Automated rollout, proxy trust verification
-and public domain cutover remain pending.
+WebSocket and two-player Safari checks. [GitHub Actions](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50886324750)
+then deployed the next verified GHCR digest to the same Free instance and confirmed
+its live identity and hosted behavior. The [Phase 6 evidence](Implementation/render-release.md#phase-6--deploy-the-verified-ghcr-image-from-github-actions)
+records both digests. Proxy trust verification and public DNS cutover remain pending.
