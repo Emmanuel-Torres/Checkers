@@ -1,18 +1,7 @@
 namespace checkers_api.Models.GameModels;
 
-public class Location
+// Missing JSON coordinates must fail bounds checks instead of defaulting to square zero.
+public sealed record Location(int row = -1, int column = -1)
 {
-    public int row { get; }
-    public int column { get; }
-
-    public Location(int row, int column)
-    {
-        this.row = row;
-        this.column = column;
-    }
-
-    public override string ToString()
-    {
-        return $"{row},{column}";
-    }
+    public override string ToString() => $"{row},{column}";
 }

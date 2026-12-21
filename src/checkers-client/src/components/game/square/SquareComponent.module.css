@@ -1,61 +1,38 @@
-.bg-White {
-  background: rgb(189, 189, 189);
-  background: linear-gradient(
-    45deg,
-    rgba(189, 189, 189, 1) 0%,
-    rgba(255, 255, 255, 1) 100%
-  );
-}
-
-.bg-Black {
-  background: rgb(41, 41, 41);
-  background: linear-gradient(
-    45deg,
-    rgba(41, 41, 41, 1) 0%,
-    rgba(89, 89, 89, 1) 100%
-  );
-}
-
 .square {
-  padding: .25rem;
-  display: flex;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: #35154d;
+  touch-action: manipulation;
+  opacity: 1;
 }
 
-.square-reversed {
-  transform: rotate(180deg);
+.square[data-dark="true"] {
+  background: var(--ink);
 }
-/* 
-.square-selected {
-  position: relative;
+
+.square[aria-pressed="true"] {
+  background: var(--ink) url("../../../assets/game/selection.png") center / 94% no-repeat;
+  image-rendering: pixelated;
+}
+
+.square:focus-visible {
+  outline: 2px solid var(--orchid);
+  outline-offset: -2px;
+}
+
+.square { position: relative; }
+.square[data-captured=true] img { opacity: .35; }
+.return {
+  position: absolute;
+  left: -6%;
+  top: -9%;
+  width: 53%;
+  background: var(--lavender);
+  fill: var(--ink);
+  box-shadow: .6cqw .6cqw var(--violet);
   z-index: 1;
-  transition: box-shadow 0.5s ease-in-out;
-  box-shadow: 0px 0px 10px 5px rgb(255, 0, 0);
-} */
-
-.square-highlighted {
-  z-index: 1;
-  animation: breath 2s infinite;
 }
-
-@keyframes breath {
-  0% { box-shadow: 0px 0px 10px 0px rgb(151, 151, 151); }
-  50% { box-shadow: 0px 0px 5px 2px var(--primary-color); }
-  100% { box-shadow: 0px 0px 10px 0px rgb(151, 151, 151); }
-}
-
-@media screen and (min-width: 800px) {
-  .square {
-    padding: .5rem;
-  }
-  .square-highlighted {
-    z-index: 1;
-    animation: breath 2s infinite ease-in-out;
-  }
-  
-  @keyframes breath {
-    0% { box-shadow: 0px 0px 10px 0px rgb(151, 151, 151); }
-    50% { box-shadow: 0px 0px 14px 4px var(--primary-color); }
-    100% { box-shadow: 0px 0px 10px 0px rgb(151, 151, 151); }
-  }
-}
-  

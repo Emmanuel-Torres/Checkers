@@ -1,6 +1,4 @@
-using checkers_api.Helpers;
 using checkers_api.Models.GameModels;
-using checkers_api.Models.Requests;
 using checkers_api.Models.Responses;
 
 namespace checkers_api.Models.GameLogic;
@@ -52,282 +50,201 @@ public class Game
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
     {
-        var moves = new List<ValidMove>();
+        if (IsGameOver || playerId != _currentTurn.PlayerId || source is null || !IsLocationInBounds(source))
+            return [];
+
         var piece = _board[source.row][source.column];
-        if (piece?.OwnerId != playerId || _currentTurn.PlayerId != playerId)
-        {
-            return moves;
-        }
+        if (piece is null || piece.OwnerId != playerId)
+            return [];
 
-        moves.AddRange(GetRegularMoves(playerId, source));
-        moves.AddRange(GetAttackMoves(playerId, source, piece.State));
+        var moves = GetRegularMoves(playerId, source, piece.State);
+        Traverse(playerId, source, source, piece.State, moves);
         return moves;
     }
-    public void MakeMove(string playerId, MoveRequest request)
+
+    // Only collapse choices for display. Validation accepts every legal ordered path.
+    public IEnumerable<ValidMove> GetMoveOptions(string playerId, Location source)
     {
-        if (_currentTurn.PlayerId != playerId)
+        return GetValidMoves(playerId, source).DistinctBy(move =>
         {
-            throw new InvalidOperationException($"Player {playerId} tried to move outside its turn");
-        }
-
-        ProcessMoveRequests(playerId, request.Moves);
-        CycleTurn();
-        var canGameContinue = CanGameContinue();
-        _winner = canGameContinue ? null : GetOppositePlayer();
-    }
-
-    private void ProcessMoveRequests(string playerId, IEnumerable<Move> requests)
-    {
-        var toRemove = new List<Location>();
-        Location? source = null;
-        Location? destination = null;
-        Piece? initialPiece = null;
-        bool? wasPreviousAttack = null;
-        foreach (var request in requests)
-        {
-            if (wasPreviousAttack == false)
+            // The source is fixed for this query. One bit per captured square ignores jump order.
+            ulong captures = 0;
+            var king = _board[source.row][source.column]!.State == PieceState.King;
+            foreach (var step in move.MoveSequence)
             {
-                throw new InvalidOperationException("Piece can only make one regular move per turn");
-            }
-
-            var result = ValidateMove(playerId, request, out var isAttackMove);
-            if (!result.isValid)
-            {
-                if (source is not null && destination is not null)
+                if (Math.Abs(step.Destination.row - step.Source.row) == 2)
                 {
-                    _board[source.row][source.column] = initialPiece;
-                    _board[destination.row][destination.column] = null;
+                    var middle = GetMiddleLocation(step.Source, step.Destination);
+                    captures |= 1UL << (middle.row * 8 + middle.column);
                 }
-
-                throw new InvalidOperationException(result.errorMessage);
+                king |= IsKingRow(playerId, step.Destination.row);
             }
-
-            wasPreviousAttack ??= isAttackMove;
-            if (wasPreviousAttack != isAttackMove)
-            {
-                throw new InvalidOperationException("Piece cannot make a regular move after capturing");
-            }
-            source ??= request.Source;
-            destination = request.Destination;
-
-            var piece = initialPiece ??= _board[source.row][source.column]!;
-
-            if (isAttackMove)
-            {
-                var middleSource = GetMiddleLocation(request.Source, request.Destination);
-                toRemove.Add(middleSource);
-            }
-
-            if (IsKingRow(playerId, destination!.row) && piece.State is not PieceState.King)
-            {
-                piece.KingPiece();
-            }
-
-            _board[request.Source.row][request.Source.column] = null;
-            _board[request.Destination.row][request.Destination.column] = piece;
-        }
-
-
-        foreach (var i in toRemove)
-        {
-            _board[i.row][i.column] = null;
-        }
+            return (move.Destination, captures, king);
+        });
     }
 
-    private (bool isValid, string? errorMessage) ValidateMove(string playerId, Move request, out bool isAttackMove)
+    public void MakeMove(string playerId, IEnumerable<Move> moves)
     {
-        var sourceRow = request.Source.row;
-        var sourceColumn = request.Source.column;
-        var destinationRow = request.Destination.row;
-        var destinationColumn = request.Destination.column;
+        if (IsGameOver)
+            throw new CommandRejectedException(CommandError.GameOver, "The game is over");
+        if (_currentTurn.PlayerId != playerId)
+            throw new CommandRejectedException(CommandError.NotYourTurn, $"Player {playerId} tried to move outside its turn");
 
-        isAttackMove = false;
+        // Each jump removes one of at most twelve opposing pieces.
+        const int maxSteps = 12;
+        var steps = moves?.Take(maxSteps + 1).ToArray();
+        if (steps is null || steps.Length is 0 or > maxSteps ||
+            steps.Any(step => step?.Source is null || step.Destination is null))
+            throw new CommandRejectedException(CommandError.InvalidMove, "A turn requires a complete move sequence");
 
-        if (!IsLocationInBounds(request.Source))
+        foreach (var step in steps)
         {
-            return (false, $"Source location ({sourceRow},{sourceColumn}) is out of bounds");
-        }
-        if (!IsLocationInBounds(request.Destination))
-        {
-            return (false, $"Destination location ({destinationRow},{destinationColumn}) is out of bounds");
-        }
-
-        var piece = _board[sourceRow][sourceColumn];
-        if (piece is null)
-        {
-            return (false, $"Source location ({sourceRow},{sourceColumn}) does not contain a piece");
-        }
-        if (piece.OwnerId != playerId)
-        {
-            return (false, $"Player {playerId} does not own the piece at source location ({sourceRow},{sourceColumn})");
-        }
-        if (_board[destinationRow][destinationColumn] is not null)
-        {
-            return (false, $"Destination location ({destinationRow},{destinationColumn}) is not empty");
+            if (!IsLocationInBounds(step.Source))
+                throw new CommandRejectedException(CommandError.InvalidMove, $"Source location ({step.Source}) is out of bounds");
+            if (!IsLocationInBounds(step.Destination))
+                throw new CommandRejectedException(CommandError.InvalidMove, $"Destination location ({step.Destination}) is out of bounds");
         }
 
-        var temp = GetRowDelta(sourceRow, destinationRow, playerId);
-        var rowDelta = piece.State == PieceState.Regular ? temp : Math.Abs(temp);
-        var columnDelta = Math.Abs(sourceColumn - destinationColumn);
+        var legalMove = GetValidMoves(playerId, steps[0].Source)
+            .FirstOrDefault(candidate => candidate.MoveSequence.SequenceEqual(steps));
+        if (legalMove is null)
+            throw new CommandRejectedException(CommandError.InvalidMove, DescribeInvalidMove(playerId, steps));
 
-        if (rowDelta < 0)
-        {
-            return (false, "Regular pieces cannot move backwards");
-        }
-        if (rowDelta != columnDelta)
-        {
-            return (false, $"Pieces can only move diagonally");
-        }
-
-        var isPlayerCapturing = IsPlayerCapturing(request.Source, request.Destination);
-        if (rowDelta > 2 || (rowDelta > 1 && !isPlayerCapturing))
-        {
-            return (false, "Pieces can only move one square when not capturing");
-        }
-
-        isAttackMove = isPlayerCapturing;
-        return (true, null);
+        ApplyMove(legalMove);
+        CycleTurn();
+        if (!CanGameContinue())
+            _winner = GetOppositePlayer();
     }
 
-    private List<ValidMove> GetRegularMoves(string playerId, Location source)
+    private void ApplyMove(ValidMove move)
+    {
+        var source = move.MoveSequence.First().Source;
+        var piece = _board[source.row][source.column]!;
+        _board[source.row][source.column] = null;
+
+        foreach (var step in move.MoveSequence)
+        {
+            if (Math.Abs(step.Source.row - step.Destination.row) == 2)
+            {
+                var middle = GetMiddleLocation(step.Source, step.Destination);
+                _board[middle.row][middle.column] = null;
+            }
+
+            if (IsKingRow(piece.OwnerId, step.Destination.row))
+                piece.KingPiece();
+        }
+
+        _board[move.Destination.row][move.Destination.column] = piece;
+    }
+
+    // Only explain a rejected sequence. GetValidMoves decides which turns are legal.
+    private string DescribeInvalidMove(string playerId, Move[] steps)
+    {
+        var source = steps[0].Source;
+
+        var piece = _board[source.row][source.column];
+        if (piece is null)
+            return $"Source location ({source}) does not contain a piece";
+        if (piece.OwnerId != playerId)
+            return $"Player {playerId} does not own the piece at source location ({source})";
+
+        var king = piece.State == PieceState.King;
+        foreach (var step in steps)
+        {
+            if (step.Source != source)
+                return "Captures must continue from the previous destination";
+
+            var destination = step.Destination;
+            if (destination != steps[0].Source && _board[destination.row][destination.column] is not null)
+                return $"Destination location ({destination}) is not empty";
+
+            var delta = destination.row - source.row;
+            if (!king && (playerId == _player1.PlayerId ? delta < 0 : delta > 0))
+                return "Regular pieces cannot move backwards";
+            if (Math.Abs(delta) != Math.Abs(destination.column - source.column))
+                return "Pieces can only move diagonally";
+            if (Math.Abs(delta) == 1)
+                return step == steps[0] ? "Piece can only make one regular move per turn"
+                                        : "Piece cannot make a regular move after capturing";
+
+            var middle = GetMiddleLocation(source, destination);
+            if (Math.Abs(delta) != 2 || _board[middle.row][middle.column] is null)
+                return "Pieces can only move one square when not capturing";
+
+            king |= IsKingRow(playerId, destination.row);
+            source = destination;
+        }
+
+        return "Invalid capture sequence";
+    }
+
+    private List<ValidMove> GetRegularMoves(string playerId, Location source, PieceState state)
     {
         var moves = new List<ValidMove>();
-        var possibleMoves = new List<Location>() { new Location(source.row + 1, source.column + 1),
-                                                   new Location(source.row + 1, source.column - 1),
-                                                   new Location(source.row - 1, source.column + 1),
-                                                   new Location(source.row - 1, source.column - 1) };
-
-        foreach (var d in possibleMoves)
+        foreach (var destination in Destinations(playerId, source, state, 1))
         {
-            var move = new Move(source, d);
-            var res = ValidateMove(playerId, move, out _);
-            if (res.isValid)
-            {
-                moves.Add(new ValidMove(d, new List<Move>() { move }));
-            }
+            if (_board[destination.row][destination.column] is null)
+                moves.Add(new ValidMove(destination, [new Move(source, destination)]));
         }
-
         return moves;
     }
 
-    private List<ValidMove> GetAttackMoves(string playerId, Location source, PieceState state)
+    private IEnumerable<Location> Destinations(string playerId, Location source, PieceState state, int distance)
     {
-        var validMoves = new List<ValidMove>();
-        Traverse(playerId, source, source, state, ref validMoves);
-        return validMoves;
+        var forward = playerId == _player1.PlayerId ? distance : -distance;
+        foreach (var rowDelta in new[] { forward, -forward })
+        {
+            foreach (var columnDelta in new[] { distance, -distance })
+            {
+                var destination = new Location(source.row + rowDelta, source.column + columnDelta);
+                if (IsLocationInBounds(destination))
+                    yield return destination;
+            }
+            if (state != PieceState.King)
+                yield break;
+        }
     }
 
-    private void Traverse(string playerId, Location originalSource, Location currentSource, PieceState state, ref List<ValidMove> validMoves, IEnumerable<Move>? sequence = null, IEnumerable<Location>? previouslyTakenLocations = null)
+    private void Traverse(string playerId, Location originalSource, Location currentSource, PieceState state,
+        List<ValidMove> validMoves, List<Move>? sequence = null, List<Location>? captured = null)
     {
-        previouslyTakenLocations ??= new List<Location>();
-        sequence ??= new List<Move>();
+        sequence ??= [];
+        captured ??= [];
 
-        if (state != PieceState.King && IsKingRow(playerId, currentSource.row))
+        foreach (var destination in Destinations(playerId, currentSource, state, 2))
         {
-            state = PieceState.King;
-        }
+            var middle = GetMiddleLocation(currentSource, destination);
+            var opponent = _board[middle.row][middle.column];
+            if (opponent is null || opponent.OwnerId == playerId || captured.Contains(middle))
+                continue;
+            if (destination != originalSource && _board[destination.row][destination.column] is not null)
+                continue;
 
-        var direction = playerId == _player1.PlayerId ? 2 : -2;
-        var possibleLocations = new List<Location>() { new Location(currentSource.row + direction, currentSource.column + 2),
-                                                   new Location(currentSource.row + direction, currentSource.column - 2), };
-
-        if (state == PieceState.King)
-        {
-            possibleLocations.Add(new Location(currentSource.row + (direction * -1), currentSource.column + 2));
-            possibleLocations.Add(new Location(currentSource.row + (direction * -1), currentSource.column - 2));
-
-        }
-
-        foreach (var destination in possibleLocations)
-        {
-            var midLocation = GetMiddleLocation(currentSource, destination);
-
-            if (IsLocationInBounds(destination) &&
-                !previouslyTakenLocations.Any(lt => lt.row == midLocation.row && lt.column == midLocation.column) &&
-                _board[midLocation.row][midLocation.column] is not null &&
-                _board[midLocation.row][midLocation.column]!.OwnerId != playerId &&
-                    (_board[destination.row][destination.column] == null ||
-                     _board[destination.row][destination.column] == _board[originalSource.row][originalSource.column]))
-            {
-                var currentLocationsTaken = previouslyTakenLocations.ToList();
-                currentLocationsTaken.Add(midLocation);
-
-                var currentSequence = sequence.ToList();
-                var move = new Move(currentSource, destination);
-                currentSequence.Add(move);
-
-                validMoves.Add(new ValidMove(destination, currentSequence));
-                Traverse(playerId, originalSource, destination, state, ref validMoves, currentSequence, currentLocationsTaken);
-            }
+            List<Move> path = [.. sequence, new Move(currentSource, destination)];
+            validMoves.Add(new ValidMove(destination, path));
+            var nextState = IsKingRow(playerId, destination.row) ? PieceState.King : state;
+            Traverse(playerId, originalSource, destination, nextState, validMoves, path, [.. captured, middle]);
         }
     }
 
     private bool CanGameContinue()
     {
-        var remainingPieces = new List<(int row, int column)>();
-        for (int r = 0; r < 8; r++)
+        var playerId = _currentTurn.PlayerId;
+        for (int row = 0; row < 8; row++)
         {
-            for (int c = 0; c < 8; c++)
+            for (int column = 0; column < 8; column++)
             {
-                if (_board[r][c]?.OwnerId == _currentTurn.PlayerId)
-                {
-                    remainingPieces.Add((r, c));
-                }
-            }
-        }
-
-        if (!remainingPieces.Any())
-        {
-            return false;
-        }
-
-        foreach (var p in remainingPieces)
-        {
-            var possibleMoves = new List<Location>() { new Location(p.row + 1, p.column + 1),
-                                                       new Location(p.row + 1, p.column - 1),
-                                                       new Location(p.row - 1, p.column + 1),
-                                                       new Location(p.row - 1, p.column - 1),
-                                                       new Location(p.row + 2, p.column + 2),
-                                                       new Location(p.row + 2, p.column - 2),
-                                                       new Location(p.row - 2, p.column + 2),
-                                                       new Location(p.row - 2, p.column - 2) };
-
-            var source = new Location(p.row, p.column);
-            var moveRequests = possibleMoves.Select(l => new Move(source, l));
-            foreach (var mr in moveRequests)
-            {
-                var result = ValidateMove(_currentTurn.PlayerId, mr, out _);
-                if (result.isValid)
-                {
+                if (_board[row][column]?.OwnerId == playerId &&
+                    GetValidMoves(playerId, new Location(row, column)).Any())
                     return true;
-                }
             }
         }
-
         return false;
     }
 
     private bool IsKingRow(string playerId, int row)
     {
         return (playerId == _player1.PlayerId && row == PLAYER_2_HOME_ROW) || (playerId == _player2.PlayerId && row == PLAYER_1_HOME_ROW);
-    }
-
-    private bool IsPlayerCapturing(Location source, Location destination)
-    {
-        var rowDiff = Math.Abs(source.row - destination.row);
-        if (rowDiff < 2)
-        {
-            return false;
-        }
-
-        var middle = GetMiddleLocation(source, destination);
-        return _board[middle.row][middle.column] is not null;
-    }
-
-    private int GetRowDelta(int sourceRow, int destinationRow, string playerId)
-    {
-        var directionModifier = playerId == _player1.PlayerId ? -1 : 1;
-        return (sourceRow - destinationRow) * directionModifier;
     }
 
     private void CycleTurn()

@@ -6,13 +6,17 @@ namespace checkers_api.Services;
 
 public interface IRoomManager
 {
-    public RoomInfo CreateRoom(Player roomOwner, string? roomId = null);
-    public RoomInfo JoinRoom(string roomId, Player roomGuest);
+    public PlayerSession CreateRoom(Player roomOwner, string? roomId = null, string? connectionId = null);
+    public PlayerSession JoinRoom(string roomId, Player roomGuest, string? connectionId = null);
     public RoomInfo? RemoveRoom(string roomId);
-    public GameInfo StartGame(string requestorId);
-    public IEnumerable<ValidMove> GetValidMoves(string requestorId, Location source);
-    public GameInfo MakeMove(string requestorId, MoveRequest request);
-    public (RoomInfo roomInfo, Player? kickedPlayer) KickGuestPlayer(string requestorId);
+    public Departure? Leave(string connectionId);
+    public RoomInfo? Disconnect(string connectionId);
+    public PlayerSession? Resume(string connectionId, string token);
+    public IReadOnlyList<Departure> ExpireDisconnected();
+    public GameInfo StartGame(string connectionId);
+    public MoveOptions GetValidMoves(string connectionId, Location source);
+    public GameInfo MakeMove(string connectionId, MoveRequest request);
+    public Departure KickGuestPlayer(string connectionId);
     public RoomInfo? GetRoomInfo(string roomId);
     public bool PlayerExists(string playerId);
     public string? GetRoomIdByPlayerId(string playerId);

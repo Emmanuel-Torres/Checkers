@@ -1,36 +1,99 @@
 .container {
-  height: 100vh;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    overflow: auto;
+    padding: 2rem 1rem;
+    background: var(--ink);
+    color: var(--lavender);
+    font: 600 1.25rem/1.3 'Pixelify Sans', monospace;
+    text-align: center;
+    user-select: none;
 }
 
-.back,
-.exit {
-  border: none;
-  background-color: transparent;
-  margin: 1rem;
-  position: absolute;
+.content {
+    width: min(100%, 22rem);
+    margin: auto;
 }
 
-.exit {
-  top: 0px;
-  right: 0px;
+.content img {
+    width: 7rem;
+    height: 5rem;
 }
 
-@media screen and (max-width: 600px) {
-  .back,
-  .exit {
-    padding: 0;
-    width: fit-content;
-  }
+.content h1 {
+    margin: 1.5rem 0 1rem;
+    font: 400 clamp(1rem, 6vw, 1.625rem)/1.35 'Press Start 2P', monospace;
+    text-transform: uppercase;
+    text-shadow: 0 0.18em var(--violet);
+}
 
-  .exit {
-    margin: .25rem 0;
-  }
+:is(.content, .dialog) button {
+    margin-top: 0.75rem;
+    padding: 1rem;
+    border: 0;
+    color: var(--ink);
+    background: var(--orchid);
+    box-shadow: 0 0.35rem var(--violet);
+    font: 400 1rem/1.25 'Press Start 2P', monospace;
+    text-transform: uppercase;
+}
 
-  .back img {
-    width: 2rem;
-  }
+:is(.content, .dialog) button:focus-visible {
+    outline: 3px solid var(--lavender);
+    outline-offset: 5px;
+}
 
-  .exit img {
-    width: 1.5rem;
-  }
+:is(.content, .dialog) button:active {
+    transform: translateY(0.25rem);
+    box-shadow: 0 0.1rem var(--violet);
+}
+
+.dialog {
+    width: min(21rem, 85vw);
+    padding: 1.25rem 1rem 1.5rem;
+    border: 3px solid var(--lavender);
+    border-radius: 0;
+    box-shadow: 5px 5px var(--violet);
+    background: var(--ink);
+    color: var(--lavender);
+    font: 600 1.125rem/1.2 'Pixelify Sans', monospace;
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.dialog::backdrop {
+    background: rgb(0 0 0 / 35%);
+}
+
+.dialog h2 {
+    margin: 0 0 0.875rem;
+    font: 400 clamp(1rem, 5vw, 1.25rem)/1.3 'Press Start 2P', monospace;
+    text-transform: uppercase;
+    text-shadow: 0 3px var(--violet);
+}
+
+.dialog button {
+    margin-top: 0;
+    padding: 0.875rem 1rem;
+    font-size: 0.875rem;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.125rem;
+}
+
+.actions button:not(:only-child) {
+    padding-inline: 0.75rem;
+}
+
+.actions button + button {
+    background: var(--ink);
+    color: var(--lavender);
+    border: 2px solid currentColor;
+    padding-block: calc(0.875rem - 2px);
 }

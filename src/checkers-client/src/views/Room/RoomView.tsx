@@ -1,146 +1,160 @@
-import { HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
-import { FC, useEffect, useState } from "react";
-import { Link } from "react-router";
-import BoardComponent from "../../components/game/board/BoardComponent";
-import Location from "../../models/game/location";
-import Move from "../../models/game/move";
-import HubMethods from "../../models/helper/hub-methods";
-import PlayerIndicatorComponent from "../../components/game/player-indicator/PlayerIndicatorComponent";
-import RoomInfo from "../../models/room/roomInfo";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import styles from "./RoomView.module.css";
+import logo from "../../assets/checkers-online.svg";
+import WaitingDots from "../../components/ui/waiting-dots/WaitingDots";
+import useRoom from "../../hooks/useRoom";
+import GameOverView from "../GameOver/GameOverView";
+import GameView from "../Game/GameView";
 import JoinView from "../Join/JoinView";
-import RoomInfoComponent from "../../components/room/room-info/RoomInfoComponent";
-import GameInfo from "../../models/game/gameInfo";
-import Player from "../../models/game/player";
-import ValidMove from "../../models/game/validMove";
-import styles from "./RoomView.module.css"
-import backIcon from "../../assets/back-icon.svg"
-import exitIcon from "../../assets/exit-icon.svg"
+import WaitingRoomView from "../WaitingRoom/WaitingRoomView";
 
-const RoomView: FC = () => {
-    const [connection, setConnection] = useState<HubConnection>();
-    const [player, setPlayer] = useState<Player>();
-    const [isRoomOwner, setIsRoomOwner] = useState<boolean>(false);
-    const [roomInfo, setRoomInfo] = useState<RoomInfo>();
-    const [gameInfo, setGameInfo] = useState<GameInfo>();
-    const [validMoves, setValidMoves] = useState<ValidMove[]>([]);
+const leaveRoomLabel = "Leave room";
 
+type Notice = {
+    title: string;
+    message: string;
+    label?: string;
+    action?: () => void;
+    onCancel?: () => void;
+    secondary?: { label: string; action: () => void };
+    loading?: boolean;
+};
+
+export default function RoomView() {
+    const navigate = useNavigate();
+    const room = useRoom();
+    const { roomInfo, gameInfo, player, isRoomOwner, startGame, exitGame } = room;
+
+    const [leaveMode, setLeaveMode] = useState<"connected" | "recovering">();
+    const requestLeave = () => setLeaveMode("connected");
+    const cancelLeave = () => setLeaveMode(undefined);
+
+    const closed = room.status === "ended" || room.status === "expired";
+    const reconnecting = room.status === "reconnecting" || room.status === "offline";
+    const recovering = reconnecting && room.hasSession;
+    const canLeave = !!roomInfo && room.status === "ready" && !roomInfo.isPaused && !room.error;
+
+    // Keep confirmation open across retry attempts, but discard it if the session changes.
     useEffect(() => {
-        const newConnection = new HubConnectionBuilder()
-            .withUrl("/hubs/checkers")
-            .withAutomaticReconnect()
-            .configureLogging(LogLevel.Debug)
-            .build();
-        setConnection(newConnection);
-    }, [])
+        setLeaveMode(undefined);
+    }, [canLeave, recovering, gameInfo?.gameId, gameInfo?.winner?.playerId]);
 
-    useEffect(() => {
-        if (connection) {
-            connection
-                .start()
-                .then(() => {
-                    console.log("Connection Succeeded");
-                }).catch(err => {
-                    console.error("Connection failed: ", err);
-                });
-
-            connection.on(HubMethods.sendPlayerInfo, (player: Player, isRoomOwner: boolean) => {
-                setPlayer(player);
-                setIsRoomOwner(isRoomOwner);
-            });
-
-            connection.on(HubMethods.sendRoomInfo, (roomInfo: RoomInfo) => {
-                setRoomInfo(roomInfo);
-            });
-
-            connection.on(HubMethods.sendGameInfo, (gameInfo: GameInfo) => {
-                setGameInfo(gameInfo);
-                setValidMoves([]);
-            });
-
-            connection.on(HubMethods.sendValidMoves, (source: Location, validMoves: ValidMove[]) => {
-                setValidMoves(validMoves);
-            });
-
-            connection.on(HubMethods.sendPlayerDisconnected, (disconnectedPlayer: Player, youDisconnected: boolean) => {
-                if (youDisconnected) {
-                    window.alert(`You disconnected from room`);
+    const confirmingLeave = recovering ? leaveMode === "recovering" : canLeave && leaveMode === "connected";
+    const confirm: Notice | undefined = confirmingLeave ? {
+        title: "Leave room?",
+        message: recovering
+            ? "You won’t be able to reconnect to this room."
+            : gameInfo && !gameInfo.winner
+                ? "Leaving ends the game for both players."
+                : "Are you sure you want to leave this room?",
+        label: "Cancel",
+        action: cancelLeave,
+        onCancel: cancelLeave,
+        secondary: {
+            label: "Leave",
+            action: () => {
+                cancelLeave();
+                if (recovering) {
+                    room.abandonSession();
+                    navigate("/", { replace: true });
                 } else {
-                    window.alert(`Player ${disconnectedPlayer.name} disconnected from the game`);
+                    void exitGame();
                 }
+            },
+        },
+    } : undefined;
 
-                setRoomInfo(undefined);
-                setGameInfo(undefined);
-                setIsRoomOwner(false);
-                setValidMoves([]);
-            });
-            return () => { void connection.stop(); };
-        }
-    }, [connection])
+    const leave = recovering ? { label: leaveRoomLabel, action: () => setLeaveMode("recovering") } : undefined;
+    const screens = {
+        connecting: { title: "Connecting", message: "Joining the server", loading: true },
+        reconnecting: { title: "Reconnecting", message: "Trying to restore your connection", loading: true, ...leave },
+        offline: { title: "Offline", message: "Check your connection and try again.", label: "Retry", action: room.retry, secondary: leave },
+        expired: { title: "Room closed", message: "Your previous session is no longer available.", label: leaveRoomLabel, action: room.dismiss },
+        kicked: { title: "Removed", message: "The host removed you from the room.", label: "Continue", action: room.dismiss },
+        ended: { title: "Room closed", message: "Your opponent left or lost connection.", label: leaveRoomLabel, action: room.dismiss },
+    };
+    const screen: Notice | undefined = room.status === "ready" ? undefined : screens[room.status];
 
-    const createRoom = async (name: string) => {
-        try {
-            await connection?.send(HubMethods.createRoom, name, null);
-        }
-        catch (e) {
-            console.error(e);
-        }
+    // A page reload has no room snapshot to display behind the dialog.
+    if (screen && !roomInfo) {
+        return (
+            <main className={styles.container}>
+                <div className={styles.content} role="status">
+                    <img src={logo + "#pieces"} alt="" draggable={false} />
+                    <h1>{screen.title}</h1>
+                    <p>{screen.message}{screen.loading && <WaitingDots />}</p>
+                    <NoticeActions notice={screen} />
+                </div>
+                {confirm && <RoomDialog notice={confirm} />}
+            </main>
+        );
     }
 
-    const joinRoom = async (roomId: string, name: string) => {
-        try {
-            await connection?.send(HubMethods.joinRoom, roomId, name);
-        }
-        catch (e) {
-            console.error(e);
-        }
+    let view;
+    if (!roomInfo) {
+        view = <JoinView onCreateRoom={room.createRoom} onJoinRoom={room.joinRoom}
+            submitting={room.submitting} />;
+    } else if (!gameInfo || !player) {
+        view = <WaitingRoomView roomInfo={roomInfo} isRoomOwner={isRoomOwner}
+            onStartGame={startGame} onLeave={requestLeave} />;
+    } else if (gameInfo.winner) {
+        view = <GameOverView won={gameInfo.winner.playerId === player.playerId}
+            name={player.name} isRoomOwner={isRoomOwner}
+            onPlayAgain={startGame} onLeave={requestLeave} />;
+    } else {
+        view = <GameView closed={closed} reconnecting={reconnecting} roomInfo={roomInfo} gameInfo={gameInfo} player={player}
+            isRoomOwner={isRoomOwner} onLeave={requestLeave}
+            validMoves={room.validMoves} getValidMoves={room.getValidMoves} makeMove={room.makeMove} />;
     }
 
-    const startGame = async () => {
-        try {
-            await connection?.send(HubMethods.startGame);
-        }
-        catch (e) {
-            console.error(e);
-        }
-    }
+    const notice: Notice | undefined = confirm ?? screen ?? (room.error ? {
+        title: "Error",
+        message: room.error,
+        label: "OK",
+        action: room.clearError,
+        onCancel: room.clearError,
+    } : roomInfo?.isPaused ? {
+        title: "Room paused",
+        message: "Waiting up to 30 seconds for your opponent to reconnect.",
+        label: leaveRoomLabel,
+        action: exitGame,
+    } : undefined);
 
-    const getValidMoves = async (source: Location) => {
-        try {
-            await connection?.send(HubMethods.getValidMoves, source);
-        }
-        catch (e) {
-            console.error(e);
-        }
-    }
-
-    const makeMove = async (moves: Move[]) => {
-        try {
-            await connection?.send(HubMethods.makeMove, moves)
-        }
-        catch (e) {
-            console.error(e);
-        }
-    }
-
-    const exitGame = async () => {
-        try {
-            await connection?.send(HubMethods.leaveRoom);
-        }
-        catch (e) {
-            console.error(e);
-        }
-    }
-
-    return (
-        <div className={styles.container}>
-            {!roomInfo && <Link to="/" className={styles.back}><img src={backIcon} alt="back" draggable="false" /></Link>}
-            {!roomInfo && <JoinView onCreateRoom={createRoom} onJoinRoom={joinRoom} />}
-            {roomInfo && <button className={styles.exit} onClick={exitGame}><img src={exitIcon} alt="back" draggable="false" /></button>}
-            {roomInfo && <RoomInfoComponent roomInfo={roomInfo} gameInfo={gameInfo} isRoomOwner={isRoomOwner} onStartGame={startGame}/>}
-            {gameInfo && <PlayerIndicatorComponent player={player!} gameInfo={gameInfo} />}
-            {gameInfo && <BoardComponent currentTurnId={gameInfo.nextPlayerTurn?.playerId} yourId={player?.playerId!} board={gameInfo.board} isReversed={isRoomOwner} validMoves={validMoves} getValidMoves={getValidMoves} makeMove={makeMove} />}
-        </div>
-    )
+    return <>
+        {view}
+        {notice && <RoomDialog key={notice.title} notice={notice} />}
+    </>;
 }
 
-export default RoomView;
+function RoomDialog({ notice }: { notice: Notice }) {
+    const ref = useRef<HTMLDialogElement>(null);
+
+    useEffect(() => {
+        const dialog = ref.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+
+    return (
+        <dialog ref={ref} className={styles.dialog} aria-labelledby="room-title"
+            aria-describedby="room-message" onCancel={event => {
+                event.preventDefault();
+                notice.onCancel?.();
+            }}>
+            <h2 id="room-title" tabIndex={notice.onCancel ? undefined : -1}>{notice.title}</h2>
+            <p id="room-message">{notice.message}{notice.loading && <WaitingDots />}</p>
+            <NoticeActions notice={notice} />
+        </dialog>
+    );
+}
+
+function NoticeActions({ notice }: { notice: Notice }) {
+    if (!notice.action) return null;
+    return (
+        <div className={styles.actions}>
+            <button type="button" onClick={notice.action}>{notice.label}</button>
+            {notice.secondary && <button type="button" onClick={notice.secondary.action}>{notice.secondary.label}</button>}
+        </div>
+    );
+}

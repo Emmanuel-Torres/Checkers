@@ -1,0 +1,112 @@
+.form {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Keep the header, mode controls and submit action aligned in both modes. */
+.details {
+  display: grid;
+}
+
+.details > * {
+  grid-area: 1 / 1;
+}
+
+.details p {
+  align-self: center;
+  margin: 0;
+  font-size: 1.125rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.hidden {
+  visibility: hidden;
+}
+
+.form label {
+  display: block;
+  margin-bottom: 0.625rem;
+}
+
+.form input {
+  display: block;
+  width: 100%;
+  height: 2.875rem;
+  padding: 0 0.75rem;
+  border: 3px solid var(--lavender);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  user-select: text;
+}
+
+.form input::placeholder {
+  color: #ab92c8;
+  opacity: 1;
+}
+
+.form [role="alert"] {
+  min-height: 1.125rem;
+  margin-top: 0.125rem;
+  font-size: 1rem;
+  line-height: 1.125rem;
+  color: var(--orchid);
+}
+
+/* One native input keeps paste, selection and arrow keys working across all five cells. */
+.code {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  position: relative;
+  /* Keep the browser from scrolling the boxes to reveal the trailing caret. */
+  overflow: clip;
+}
+
+.code span {
+  height: 3.125rem;
+  border: 3px solid var(--lavender);
+}
+
+.code input {
+  position: absolute;
+  inset: 0;
+  width: 110%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  font: 400 1.5rem/1 'Press Start 2P', monospace;
+  /* Press Start 2P leaves one pixel of its 8-pixel grid blank on the right and bottom. */
+  text-indent: calc(10cqw - 0.4375em - 2.4px);
+  padding-top: 0.125em;
+  letter-spacing: calc(20cqw + 1.2px - 1em);
+}
+
+.code:focus-within {
+  outline: 2px solid var(--orchid);
+  outline-offset: 4px;
+}
+
+.form button {
+  margin-top: 0.5rem;
+  padding: 1.25rem 0 1rem;
+  border: 0;
+  background: var(--orchid);
+  color: var(--ink);
+  box-shadow: 0 0 0 4px var(--ink), 6px 6px 0 4px var(--violet);
+  font: 400 clamp(1rem, 6.25vw, 1.5rem)/1 'Press Start 2P', monospace;
+  text-transform: uppercase;
+  -webkit-text-stroke: 0.09em;
+}
+
+.form button:hover, .form button:focus-visible {
+  background: var(--lavender);
+}
+
+.form button:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 4px var(--ink), 2px 2px 0 4px var(--violet);
+}
+

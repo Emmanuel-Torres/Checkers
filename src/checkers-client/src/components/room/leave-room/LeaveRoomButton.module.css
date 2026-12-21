@@ -1,0 +1,33 @@
+.leave {
+  position: absolute;
+  top: 0.875rem;
+  right: 0.875rem;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--lavender);
+}
+
+.leave::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  mask: url("../../../assets/exit-icon.svg") center / contain no-repeat;
+}
+
+.leave:hover, .leave:focus-visible {
+  color: var(--orchid);
+}
+
+.leave:focus-visible {
+  outline: 2px solid var(--orchid);
+  outline-offset: -2px;
+}
+
+.leave:active {
+  transform: translateY(2px);
+}

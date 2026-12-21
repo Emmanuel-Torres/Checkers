@@ -10,16 +10,18 @@ This project allows you to play checkers against another person in real time. Yo
 
 ### Backend
 
-The backend was written in C# using ASP.NET and signalR. This backend allows clients to connect via web sockets, that allows clients to have real time communication with each other. The following files contain all the server side signalR code:
+The ASP.NET Core API hosts SignalR at `/hubs/checkers`. Players create private
+rooms and share five-character codes. Automatic matchmaking is unavailable.
 
-- [`ICheckersHub.cs`](https://github.com/Emmanuel-Torres/Checkers/blob/main/src/checkers-api/Hubs/ICheckersHub.cs) describes all the interactions that can be perform by the clients and the server.
-- [`CheckersHub.cs`](https://github.com/Emmanuel-Torres/Checkers/blob/main/src/checkers-api/Hubs/CheckersHub.cs) implements the interactions that the clients can have with the server.
+- [CheckersHub](src/checkers-api/Hubs/CheckersHub.cs) handles player commands.
+- [ICheckersHub](src/checkers-api/Hubs/ICheckersHub.cs) defines server callbacks.
+- [RoomManager](src/checkers-api/Services/RoomManager/RoomManager.cs) manages room membership, game state and session recovery.
 
 ### Frontend
 
-The frontend was written in TypeScript using React. This allowed me to create a responsive frontend that updates as the game progresses. The following file contains all the client side signalR code:
-
-- [`RoomView.tsx`](https://github.com/Emmanuel-Torres/Checkers/blob/main/src/checkers-client/src/views/Room/RoomView.tsx) creates a connection to the main server and describes how the client interacts with it.
+The React client uses [useRoom](src/checkers-client/src/hooks/useRoom.ts) to
+manage connections and recovery. The [TypeScript SignalR contract](src/checkers-client/src/models/helper/hub-methods.ts)
+defines command arguments and callback payloads.
 
 ## Local development
 
@@ -44,4 +46,9 @@ npm start
 Open http://localhost:3000 in two tabs. Create a room in one tab, then join with its five-character code in the other. Vite proxies SignalR to the API on port 5000. Rooms are stored in memory.
 
 Run `dotnet test src/checkers-api.tests` from the repository root for the backend scenarios.
+Add `--filter TestCategory=SignalR` to run only the SignalR integration tests.
+They start their own API and require local loopback socket access.
+
 Run `npm test` and `npm run build` from the client directory for client tests and a production build.
+With the development API running, `VITE_TEST_HUB=http://localhost:5000/hubs/checkers npm test`
+also runs the live SignalR contract test with two TypeScript clients.

@@ -1,20 +1,33 @@
-.container {
-  display: flex;
-  justify-content: center;
-}
-
 .board {
-  aspect-ratio: 1/1;
-  height: 80vmin;
-  display: grid;
-  border-color: rgb(27, 27, 27);
-  border-width: .5rem;
-  border-radius: 10px;
-  border-style: solid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(8, 1fr);
+  aspect-ratio: 1;
+  border: 0.85cqw solid var(--orchid);
+  padding: 1.5cqw;
+  position: relative;
+  background: var(--ink);
 }
 
-.board-reversed {
-  transform: rotate(180deg);
+.board::before {
+  content: "";
+  position: absolute;
+  inset: 0.8cqw;
+  border: 0.7cqw solid var(--lavender);
+  pointer-events: none;
+}
+
+.grid {
+  aspect-ratio: 1;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  position: relative;
+  container-type: inline-size;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.board:has([data-docked=true]) {
+  margin-bottom: 13cqw;
 }

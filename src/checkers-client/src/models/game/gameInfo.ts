@@ -1,24 +1,12 @@
-import Piece from "./piece";
-import Player from "./player";
+import type Piece from "./piece";
+import type Player from "./player";
 
-export default class GameInfo {
-  public readonly roomId: string;
-  public readonly isGameOver: boolean;
-  public readonly nextPlayerTurn: Player;
-  public readonly board: Piece[][];
-  public readonly winner?: Player;
-
-  constructor(
-    roomId: string,
-    isGameOver: boolean,
-    nextPlayerTurn: Player,
-    board: Piece[][],
-    winner?: Player
-  ) {
-    this.roomId = roomId;
-    this.isGameOver = isGameOver;
-    this.nextPlayerTurn = nextPlayerTurn;
-    this.board = board;
-    this.winner = winner;
-  }
+export default interface GameInfo {
+    readonly roomId: string;
+    readonly gameId: string;
+    readonly revision: number;
+    readonly isGameOver: boolean;
+    readonly nextPlayerTurn: Player;
+    readonly board: (Piece | null)[][];
+    readonly winner: Player | null;
 }

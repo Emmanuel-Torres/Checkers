@@ -1,5 +1,8 @@
+using System.Runtime.CompilerServices;
+using checkers_api.Models;
 using checkers_api.Models.GameModels;
 using checkers_api.Models.Requests;
+using checkers_api.Models.Responses;
 using checkers_api.Services;
 using Microsoft.AspNetCore.SignalR;
 
@@ -16,153 +19,119 @@ public class CheckersHub : Hub<ICheckersHub>
         _roomManager = roomManager;
     }
 
-    public override async Task OnConnectedAsync()
-    {
-        _logger.LogDebug("[{location}]: Player {connectionId} connected to the server", nameof(CheckersHub), Context.ConnectionId);
-        await base.OnConnectedAsync();
-    }
-
-    // TODO: How to properly handle player disconnects when they are in a room/game
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        if (exception is not null)
-        {
-            _logger.LogError("[{location}]: Player {connectionId} disconnected from the sever due to an exception. Ex: {ex}", nameof(CheckersHub), Context.ConnectionId, exception);
-        }
-        else
-        {
-            _logger.LogDebug("[{location}]: Player {connectionId} disconnected from the server", nameof(CheckersHub), Context.ConnectionId);
-        }
-
-        await RemoveRoomAndDisconnectPlayersAsync(Context.ConnectionId);
-        await base.OnDisconnectedAsync(exception);
-    }
-
-    public async Task CreateRoomAsync(string name, RoomOptions? options = null)
-    {
-        _logger.LogInformation("Creating new room");
         try
         {
-            var roomOwner = new Player(Context.ConnectionId, name);
-            var roomInfo = _roomManager.CreateRoom(roomOwner, options?.RoomId);
-            await Groups.AddToGroupAsync(Context.ConnectionId, roomInfo.RoomId);
-            await Clients.Client(Context.ConnectionId).SendPlayerInfoAsync(roomInfo.RoomOwner, true);
-            await Clients.Client(Context.ConnectionId).SendRoomInfoAsync(roomInfo);
+            var room = _roomManager.Disconnect(Context.ConnectionId);
+            if (room is not null && room.RecipientIds.Count > 0)
+                await Clients.Clients(room.RecipientIds).SendRoomInfoAsync(room);
         }
         catch (Exception ex)
         {
-            //TODO: Better error handling logic and better logging message
-            _logger.LogError(ex.Message);
+            _logger.LogError(ex, "Failed to handle disconnect for {ConnectionId}", Context.ConnectionId);
+        }
+        finally
+        {
+            await base.OnDisconnectedAsync(exception);
         }
     }
 
-    public async Task JoinRoomAsync(string roomId, string name)
+    public Task<CommandResult> CreateRoomAsync(string name, RoomOptions? options = null) =>
+        ExecuteAsync(() =>
+        {
+            if (options?.RoomId is not null)
+                throw new CommandRejectedException(CommandError.InvalidRoomCode, "Room codes are server assigned");
+            return _roomManager.CreateRoom(NewPlayer(name), connectionId: Context.ConnectionId);
+        }, SendSessionAsync);
+
+    public Task<CommandResult> JoinRoomAsync(string roomId, string name) =>
+        ExecuteAsync(() =>
+        {
+            if (roomId is not { Length: 5 } || roomId.Any(c => !char.IsAsciiLetterOrDigit(c)))
+                throw new CommandRejectedException(CommandError.InvalidRoomCode, "Expected five letters or digits");
+
+            return _roomManager.JoinRoom(roomId.ToUpperInvariant(), NewPlayer(name), Context.ConnectionId);
+        }, SendSessionAsync);
+
+    public Task<CommandResult> ResumeSessionAsync(string token) =>
+        ExecuteAsync(() => _roomManager.Resume(Context.ConnectionId, token)
+            ?? throw new CommandRejectedException(CommandError.SessionExpired, "Session unavailable"),
+            SendSessionAsync);
+
+    public Task<CommandResult> StartGameAsync() =>
+        ExecuteAsync(() => _roomManager.StartGame(Context.ConnectionId), SendGameAsync);
+
+    public Task<CommandResult> GetValidMovesAsync(Location source) =>
+        ExecuteAsync(() =>
+        {
+            if (source is null || source.row is < 0 or > 7 || source.column is < 0 or > 7)
+                throw new CommandRejectedException(CommandError.InvalidMove, "Invalid board position");
+
+            return _roomManager.GetValidMoves(Context.ConnectionId, source);
+        }, Clients.Caller.SendValidMovesAsync);
+
+    public Task<CommandResult> MakeMoveAsync(MoveRequest request) =>
+        ExecuteAsync(() => _roomManager.MakeMove(Context.ConnectionId, request), SendGameAsync);
+
+    public Task<CommandResult> LeaveRoomAsync() =>
+        ExecuteAsync(() => _roomManager.Leave(Context.ConnectionId)
+            ?? throw new CommandRejectedException(CommandError.NotInRoom, "No room to leave"),
+            Clients.NotifyDepartureAsync);
+
+    public Task<CommandResult> KickGuestPlayer() =>
+        ExecuteAsync(() => _roomManager.KickGuestPlayer(Context.ConnectionId), Clients.NotifyDepartureAsync);
+
+    private static Player NewPlayer(string name)
     {
-        _logger.LogInformation("Joining room");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 20 || name.Any(char.IsControl))
+            throw new CommandRejectedException(CommandError.InvalidName, "Invalid player name");
+        return new Player(Guid.NewGuid().ToString("N"), name.Trim());
+    }
+
+    private Task SendGameAsync(GameInfo game) =>
+        Clients.Clients(game.RecipientIds).SendGameInfoAsync(game);
+
+    private async Task SendSessionAsync(PlayerSession session)
+    {
+        await Clients.Caller.SendSessionAsync(session);
+        foreach (var recipient in session.Room.RecipientIds)
+        {
+            if (recipient != Context.ConnectionId)
+                await Clients.Client(recipient).SendRoomInfoAsync(session.Room);
+        }
+        if (session.PreviousConnectionId is { } old && old != Context.ConnectionId)
+            await Clients.Client(old).SendSessionEndedAsync(session.Player.PlayerId, SessionEndReason.Replaced);
+    }
+
+    private async Task<CommandResult> ExecuteAsync<T>(Func<T> execute, Func<T, Task> notify,
+        [CallerMemberName] string command = "")
+    {
+        T result;
         try
         {
-            var roomGuest = new Player(Context.ConnectionId, name);
-            var roomInfo = _roomManager.JoinRoom(roomId, roomGuest);
-            await Groups.AddToGroupAsync(Context.ConnectionId, roomInfo.RoomId);
-            await Clients.Client(Context.ConnectionId).SendPlayerInfoAsync(roomInfo.RoomGuest!, false);
-            await Clients.Group(roomInfo.RoomId).SendRoomInfoAsync(roomInfo);
+            result = execute();
+        }
+        catch (CommandRejectedException ex)
+        {
+            return new CommandResult(ex.Code) { CurrentGame = ex.CurrentGame };
         }
         catch (Exception ex)
         {
-            //TODO: Better error handling logic and better logging message
-            _logger.LogError(ex.Message);
+            _logger.LogError(ex, "Command {Command} failed for connection {ConnectionId}", command, Context.ConnectionId);
+            return new CommandResult(CommandError.ServerError);
         }
-    }
 
-    public async Task StartGameAsync()
-    {
-        _logger.LogInformation("Starting Game");
+        // The state change already happened. A failed broadcast must not prompt a replay.
         try
         {
-            var gameInfo = _roomManager.StartGame(Context.ConnectionId);
-            _logger.LogInformation("Created game for room {roomId}", gameInfo.RoomId);
-            await Clients.Group(gameInfo.RoomId).SendGameInfoAsync(gameInfo);
+            await notify(result);
+            return new CommandResult();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex.Message);
-            // _logger.LogError("[{location}]: Could not start game for players {p1} and {p2}. Ex: {ex}", nameof(CheckersHub), p1.PlayerId, p2.PlayerId, ex);
-        }
-    }
-
-    public async Task GetValidMovesAsync(Location source)
-    {
-        _logger.LogInformation("Getting valid moves for player {playerId}", Context.ConnectionId);
-        try
-        {
-            var moves = _roomManager.GetValidMoves(Context.ConnectionId, source);
-            await Clients.Client(Context.ConnectionId).SendValidMovesAsync(source, moves);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex.Message);
-        }
-    }
-
-    public async Task MakeMoveAsync(IEnumerable<Move> moves)
-    {
-        _logger.LogInformation("Received move request from player {playerId}", Context.ConnectionId);
-        try
-        {
-            var gameInfo = _roomManager.MakeMove(Context.ConnectionId, new MoveRequest(moves));
-            await Clients.Group(gameInfo.RoomId).SendGameInfoAsync(gameInfo);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex.Message);
-            // _logger.LogError("[{location}]: Could not make move. Ex: {ex}", nameof(CheckersHub), ex);
-            // await Clients.Client(Context.ConnectionId).SendMessageAsync("server", "Something went wrong when making your move");
-        }
-    }
-
-    public async Task LeaveRoomAsync()
-    {
-        await RemoveRoomAndDisconnectPlayersAsync(Context.ConnectionId);
-    }
-
-    public async Task KickGuestPlayer()
-    {
-        try
-        {
-            var (roomInfo, kickedPlayer) = _roomManager.KickGuestPlayer(Context.ConnectionId);
-            if (kickedPlayer is not null)
-            {
-                await Groups.RemoveFromGroupAsync(kickedPlayer.PlayerId, roomInfo.RoomId);
-                await Clients.Group(roomInfo.RoomId).SendRoomInfoAsync(roomInfo);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex.Message);
-            // _logger.LogError("[{location}]: Could not make move. Ex: {ex}", nameof(CheckersHub), ex);
-            // await Clients.Client(Context.ConnectionId).SendMessageAsync("server", "Something went wrong when making your move");
-        }
-    }
-
-    private async Task RemoveRoomAndDisconnectPlayersAsync(string disconnectedPlayerId)
-    {
-        var roomId = _roomManager.GetRoomIdByPlayerId(disconnectedPlayerId);
-        if (roomId is not null)
-        {
-            var roomInfo = _roomManager.RemoveRoom(roomId)!;
-
-            Player disconnectedPlayer = disconnectedPlayerId == roomInfo.RoomGuest?.PlayerId ? roomInfo.RoomGuest : roomInfo.RoomOwner;
-            Player? remainingPlayer = disconnectedPlayerId == roomInfo.RoomOwner.PlayerId ? roomInfo.RoomGuest : roomInfo.RoomOwner;
-
-            if (remainingPlayer is not null)
-            {
-                await Clients.Client(remainingPlayer.PlayerId).SendPlayerDisconnectedAsync(disconnectedPlayer, false);
-            }
-
-            await Clients.Client(disconnectedPlayer.PlayerId).SendPlayerDisconnectedAsync(disconnectedPlayer, true);
-            
-            await Groups.RemoveFromGroupAsync(disconnectedPlayer.PlayerId, roomInfo.RoomId);
-            await Groups.RemoveFromGroupAsync(remainingPlayer?.PlayerId ?? "", roomInfo.RoomId);
+            _logger.LogWarning(ex, "Notification failed after {Command} for connection {ConnectionId}", command, Context.ConnectionId);
+            return new CommandResult(CommandError.UpdateFailed);
         }
     }
 }

@@ -1,30 +1,15 @@
-import { FC } from "react";
-import crown from "../../../assets/crown.svg";
+import light from "../../../assets/game/light.png";
+import lightKing from "../../../assets/game/light-king.png";
+import purple from "../../../assets/game/purple.png";
+import purpleKing from "../../../assets/game/purple-king.png";
 import styles from "./PieceComponent.module.css";
 
 type Props = {
-  color: string;
-  state: string;
+    host: boolean;
+    king?: boolean;
 };
 
-const PieceComponent: FC<Props> = (props) => {
-  const pieceStyle = styles.piece + " " + styles[`piece-${props.color}`];
-  return (
-    <>
-      <div className={styles[`piece-Outline`]}>
-        <div className={pieceStyle}>
-          {props.state === "King" && (
-            <img
-              className={styles.crown}
-              src={crown}
-              alt="crown"
-              draggable="false"
-            />
-          )}
-        </div>
-      </div>
-    </>
-  );
-};
-
-export default PieceComponent;
+export default function PieceComponent({ host, king }: Props) {
+    const sprite = host ? (king ? purpleKing : purple) : (king ? lightKing : light);
+    return <img className={styles.piece} src={sprite} draggable={false} alt="" />;
+}
