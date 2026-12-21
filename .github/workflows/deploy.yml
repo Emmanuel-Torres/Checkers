@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Test deployment safeguards
+        working-directory: .
+        run: node --test scripts/deploy-render.test.mjs
 
   api:
     name: API
@@ -78,3 +81,46 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_ID: ${{ steps.candidate.outputs.image_id }}
         run: bash scripts/publish-image.sh "$IMAGE_ID"
+
+  deploy:
+    name: Deploy verified image to Render
+    needs: publish
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'Emmanuel-Torres/Checkers' && needs.publish.result == 'success' &&
+      vars.RENDER_DEPLOYS_ENABLED == 'true'
+    permissions:
+      contents: read
+    environment: render
+    concurrency:
+      group: render-${{ vars.RENDER_SERVICE_ID }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install hosted contract dependencies
+        working-directory: src/checkers-client
+        run: npm ci --ignore-scripts
+      - name: Install Render CLI 2.45.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --max-time 60 --retry 2 -o render.zip \
+            https://github.com/render-oss/cli/releases/download/v2.45.0/cli_2.45.0_linux_amd64.zip
+          echo '376a8d260e2ca94f7c809c0360644477ba8ff4f9c2582eb8723109e6ddd6a860  render.zip' | sha256sum -c -
+          unzip -p render.zip cli_v2.45.0 > render
+          chmod 755 render
+      - name: Deploy by digest and verify the live service
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+          RENDER_DEPLOYS_ENABLED: ${{ vars.RENDER_DEPLOYS_ENABLED }}
+          VERIFIED_IMAGE: ${{ needs.publish.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/deploy-render.mjs

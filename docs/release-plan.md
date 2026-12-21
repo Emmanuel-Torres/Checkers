@@ -81,8 +81,8 @@ The [CI workflow](../.github/workflows/deploy.yml) runs separate read-only
 client and API checks on standard Ubuntu runners. After both pass, pull
 requests run the [container check](../.github/actions/check-image/action.yml)
 with read-only access. Pushes to this repository's `main` run that same check
-in the publishing job. A merged commit gets its own build. There is no
-deployment step until Phase 6.
+in the publishing job. A merged commit gets its own build. Deployment
+stays paused until the Render service and GitHub environment are ready.
 
 1. Run `dotnet build src/checkers-api -c Release` and
    `dotnet test src/checkers-api.tests -c Release`, including the SignalR suite.
@@ -103,12 +103,36 @@ deployment step until Phase 6.
    The digest identifies the image contents even if a tag moves. Only a passing
    round trip sets `needs.publish.outputs.image` and records the verified
    reference, source commit and run link in the Actions summary.
-6. Once the service in section 3 exists, a separate GitHub Actions job
-   uses the [Render CLI](https://render.com/docs/cli) with `deploys create`,
-   `--image` set to that full digest reference and `--wait`. Serialize
-   releases and skip superseded commits. Record the commit, digest and
-   Render deploy ID. Require a successful rollout, the expected image and
-   healthy hosted routes before reporting success.
+6. After publication succeeds, the read-only [deploy job](../scripts/deploy-render.mjs)
+   checks the Free service and rechecks the tip of `main` inside the service's
+   concurrency group. It skips superseded commits. The job verifies the checksum of
+   [Render CLI 2.45.0](https://github.com/render-oss/cli/releases/tag/v2.45.0) and
+   runs `deploys create` with the full digest in `--image` and a 12-minute limit
+   on `--wait`. It checks the live deployment ID and digest before and after
+   the HTTP and two-player SignalR checks. Negotiation must lead to a WebSocket
+   connection. The Actions summary records the commit, digest, result and
+   deployment ID when available.
+
+### Enable or pause Render releases
+
+1. Check [Free usage and billing](https://render.com/docs/free) in the intended
+   workspace before creating a service. Confirm sufficient remaining instance
+   hours and outbound bandwidth. Stop if this would require paid resources.
+   Launch and verify the first image as described in section 3.
+2. Create the [GitHub environment](https://github.com/Emmanuel-Torres/Checkers/settings/environments)
+   `render`. Under **Selected branches and tags**, allow only the branch `main`.
+   Save `RENDER_API_KEY` as an environment secret. Keep it out of repository
+   variables, PR jobs and the application.
+3. In [repository Actions variables](https://github.com/Emmanuel-Torres/Checkers/settings/variables/actions),
+   set `RENDER_SERVICE_ID` to the verified service's `srv-…` ID. Set
+   `RENDER_DEPLOYS_ENABLED` to `true` last. Both are repository variables so
+   Actions can evaluate the job condition and concurrency group before it starts.
+   Only an eligible push to `main` can start a release.
+4. To pause, set `RENDER_DEPLOYS_ENABLED` to `false`. CI and GHCR verification
+   continue. Review queued runs and allow any submitted Render deployment
+   to settle before cutover or rollback. Changing the switch does not cancel
+   an existing run. If the CLI times out, inspect Render before retrying.
+   Resuming the switch alone does not deploy an older image.
 
 ### Cost and registry access
 
@@ -136,8 +160,9 @@ If the protected set cannot be established, leave all versions in place.
   on Free compute. Select **Existing Image** and enter the verified digest
   reference. Creation triggers the first pull. Subsequent releases come
   from Actions. Render never builds the repository. Always specify the
-  intended digest for manual deployments as well.
-  Bind Kestrel to `0.0.0.0` on Render's `PORT` at runtime.
+  intended digest for manual deployments as well. Leave the registry credential
+  unset. Use one instance with `ASPNETCORE_ENVIRONMENT=Production` and let
+  Kestrel bind to `0.0.0.0` on Render's `PORT` at runtime.
   Set [HTTP health checks](https://render.com/docs/health-checks) to `/healthz`.
   Test the assigned `onrender.com` address first.
 - **Release blocker** — Resolve the [shared connection budget](core-release-audit.md#2-high--the-deployment-shares-a-connection-budget-across-players).
@@ -183,5 +208,7 @@ If the protected set cannot be established, leave all versions in place.
 The local Release publish and [Phase 4 container](Implementation/render-release.md#phase-4--build-one-portable-docker-image)
 passed the HTTP, live SignalR and two-player checks. The non-root image worked
 with its default port 8080 and with `PORT=10000`. After a container restart,
-both players saw the room close and could start a new game. GHCR publishing,
+both players saw the room close and could start a new game.
+[Phase 5](Implementation/render-release.md#phase-5--test-and-publish-one-release-image)
+verified a public GHCR digest with matching pre-push and post-pull image IDs.
 Render deployment, proxy behavior and public domain cutover remain pending.

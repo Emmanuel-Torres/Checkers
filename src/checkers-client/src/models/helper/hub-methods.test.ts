@@ -1,4 +1,4 @@
-import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
+import { HttpTransportType, HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
 import { expect, it } from "vitest";
 import { command, listen, type Events } from "./hub-methods";
 
@@ -14,7 +14,11 @@ function next<K extends keyof Events>(hub: HubConnection, event: K) {
 
 const url = import.meta.env.VITE_TEST_HUB;
 it.runIf(url)("exchanges every typed command and callback with the checkers API", async () => {
-    const connect = () => new HubConnectionBuilder().withUrl(url).configureLogging(LogLevel.Warning).build();
+    // Keep negotiation enabled and require the upgrade even if another transport works.
+    const connect = () => new HubConnectionBuilder()
+        .withUrl(url, HttpTransportType.WebSockets)
+        .configureLogging(LogLevel.Warning)
+        .build();
     const host = connect();
     const guest = connect();
     const ok = { success: true, errorCode: null };
@@ -84,4 +88,4 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
     } finally {
         await Promise.all([host.stop(), guest.stop()]);
     }
-}, 10000);
+}, url?.startsWith("https:") ? 45000 : 10000);

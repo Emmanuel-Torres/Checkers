@@ -1,7 +1,8 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phase 5 container checks verified.** Publication awaits a verified
-`main` run. Phases 6–11 are pending. The prior VM release remains unverified.
+**Status — Phase 6 in progress.** Phase 5 verified the first public GHCR image
+on `main`. Render provisioning and hosted validation are pending. The prior VM
+release remains unverified.
 The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
@@ -284,7 +285,7 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
 
 - [x] **5.1 Catch packaging failures before release.** GitHub shows whether the actual container can
       serve a game.
-- [ ] **5.2 Publish the tested image.** Each eligible main branch build produces a verified GHCR
+- [x] **5.2 Publish the tested image.** Each eligible main branch build produces a verified GHCR
       reference that can be deployed again without recompiling.
 
 ### Detailed implementation
@@ -297,7 +298,7 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
         Fail if the hub URL is missing or the contract is skipped.
   - [x] **5.1.3** Always clean up the test container. Keep the local image on that runner for 5.2.
         Record the commit and local ID. Remove sensitive values from diagnostics.
-- [ ] **5.2 Publish the tested image.**
+- [x] **5.2 Publish the tested image.**
   - [x] **5.2.1** Keep pull requests read-only. On a trusted push to `main`, run the same 5.1 steps
         in a job with `contents: read` and `packages: write`. Authenticate to GHCR with the job's
         `GITHUB_TOKEN` only after all checks pass. Keep Render credentials out of this job.
@@ -316,7 +317,7 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
       skipped live contract fails the job. Restore the working inputs and record the passing run.
 - [x] 5.1 — Record a two-browser reload against the candidate image. A successful hub contract alone
       does not exercise React routing.
-- [ ] 5.2 — Confirm a pull request, including a fork, cannot publish. Confirm a failed source or
+- [x] 5.2 — Confirm a pull request, including a fork, cannot publish. Confirm a failed source or
       container check prevents the push. Inspect a successful `main` run for a single image build,
       a public package and matching local IDs before and after the registry round trip.
 - [x] 5.2 — Exercise a missing digest, a mismatched image and a failed post-pull check. Each must
@@ -346,11 +347,30 @@ public and requires an anonymous pull by digest before accepting a candidate.
 package visibility was rejected before login. Missing and malformed digests, a different pulled ID
 and a failed post-pull test all left the verified output empty. Only the passing case
 emitted the expected digest. The [retention policy](../release-plan.md#cost-and-registry-access)
-keeps all GHCR versions. No workflow deletes images or invokes Render.
+keeps all GHCR versions. The Phase 5 workflow neither deleted images nor invoked Render.
+
+**First verified candidate · December 21, 2026** — [PR #13](https://github.com/Emmanuel-Torres/Checkers/pull/13)
+[passed read-only checks](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50870620804)
+with publication skipped. The fork and branch guards were tested locally. The publishing
+job depends on both source jobs and requires the local container checks to pass before login.
+[Main run 50870885080](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50870885080)
+at `8feeec8db2ad69fcdb86729f5604da0c5eaa0e49` passed 151 API tests and 18 offline client
+tests, built one AMD64 image and verified the public package link. The tested and pulled
+IDs both matched the following digest. Preserve this version for redeployment.
+
+```text
+ghcr.io/emmanuel-torres/checkers@sha256:8f4770857a45518809841bac495fc8c06b66c5f2d6b9ed34a1bae0fcfa27719a
+```
+
+Both the local runner image and the anonymous digest pull passed HTTP and live SignalR
+checks. A separate anonymous Docker Desktop pull matched the source revision and image ID.
+On that exact image, two macOS in-app browser sessions at 1280 × 720 reloaded `/room`
+after three turns, retained the same board and turn, played the next move and left.
+No Render deployment occurred.
 
 ### Completion criteria
 
-- [ ] **5.1–5.2** — A successful `main` run produces one tested, pullable image and an unambiguous
+- [x] **5.1–5.2** — A successful `main` run produces one tested, pullable image and an unambiguous
       digest. Record the results and stop for review before creating a service.
 
 ## Phase 6 — Deploy the verified GHCR image from GitHub Actions
@@ -367,7 +387,7 @@ only. Keep the public domain unchanged.
 ### Detailed implementation
 
 - [ ] **6.1 Launch the first image on Render.**
-  - [ ] **6.1.1** Confirm the verified public GHCR digest can still be pulled anonymously.
+  - [x] **6.1.1** Confirm the verified public GHCR digest can still be pulled anonymously.
         Leave Render's registry credential unset. Keep GitHub tokens out of the game environment.
   - [ ] **6.1.2** Choose **Existing Image** for one Free web service. Supply the verified Phase 5
         digest reference, production settings, runtime `PORT` and `/healthz`.
@@ -379,13 +399,13 @@ only. Keep the public domain unchanged.
         for a push to `main`. Restrict the GitHub deployment environment to `main`. Store the
         Render service ID as a variable and `RENDER_API_KEY` as an environment secret. Grant no
         package write permission to this job.
-  - [ ] **6.2.2** Serialize deployments per service. Skip superseded commits before submitting a
+  - [x] **6.2.2** Serialize deployments per service. Skip superseded commits before submitting a
         deploy. Reject an empty or malformed digest or a reference outside the Checkers package.
         Provide a switch to pause deployments during cutover or rollback while CI continues.
-  - [ ] **6.2.3** Use a pinned Render CLI in non-interactive mode. Pass the service ID and verified
+  - [x] **6.2.3** Use a pinned Render CLI in non-interactive mode. Pass the service ID and verified
         reference to `render deploys create` with `--image` and `--wait`. Bound the wait and treat
         a failed or unconfirmed rollout as a failed release. Never fall back to a tag or a rebuild.
-  - [ ] **6.2.4** Require the live deployment to match the requested digest and pass health, home
+  - [x] **6.2.4** Require the live deployment to match the requested digest and pass health, home
         and room checks. Report the commit, digest, deploy ID and result in GitHub Actions.
 
 ### Validation and test coverage
@@ -401,6 +421,30 @@ only. Keep the public domain unchanged.
       and live contract checks on the service address.
 - [ ] 6.2 — Confirm pull requests, failed checks, paused releases and superseded jobs never request
       a deploy. Check that a rejected pull, timeout or unhealthy rollout cannot report success.
+
+### Evidence
+
+**Local checks · December 21, 2026** — An anonymous AMD64 pull of the Phase 5
+digest matched the image ID and source revision `8feeec8db2ad69fcdb86729f5604da0c5eaa0e49`.
+The Release API build and 151 tests passed. The client build and 18 offline tests
+passed after `npm ci --ignore-scripts`. Running `bash scripts/verify-image.sh` with
+that digest passed health, both routes, ten assets, caching, 404s and the live
+two-client contract on Docker Desktop. The contract now requires WebSockets after
+negotiation. This local run did not test TLS or Render's proxy.
+
+`actionlint` 1.7.12 and all eight tests in `node --test scripts/deploy-render.test.mjs`
+passed. The tests cover event and pause gates, invalid inputs, stale commits, service
+configuration, timeouts, failed pulls, image mismatches and unhealthy or replaced
+deployments. A loopback rehearsal with Render CLI 2.45.0, simulated Render and GitHub
+responses and the real local container submitted the exact digest once and checked
+the simulated live ID and digest before and after the application tests.
+
+**Pending live checks** — The public repository uses standard runners and the
+[registry allowance](../release-plan.md#cost-and-registry-access) applies. Confirm
+workspace usage and billing before launch. Record the service, both deployment IDs,
+assigned URL, region, default and live digests, browser results and proxy evidence here.
+The [environment and pause instructions](../release-plan.md#enable-or-pause-render-releases)
+cover the remaining GitHub configuration. Deployment defaults to disabled.
 
 ### Completion criteria
 
