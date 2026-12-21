@@ -77,11 +77,12 @@ should still appear without rebuilding Docker.
 
 ## 2. Build once and deploy the tested image
 
-The [Phase 1 workflow](../.github/workflows/deploy.yml) runs separate read-only
-client and API checks on standard Ubuntu runners for pull requests and pushes
-to `main`. It has no deployment step. Phases 5 and 6 add image verification,
-publication and deployment. Only successful pushes to `main` will publish
-or deploy. A merged commit gets its own build.
+The [CI workflow](../.github/workflows/deploy.yml) runs separate read-only
+client and API checks on standard Ubuntu runners. After both pass, pull
+requests run the [container check](../.github/actions/check-image/action.yml)
+with read-only access. Pushes to this repository's `main` run that same check
+in the publishing job. A merged commit gets its own build. There is no
+deployment step until Phase 6.
 
 1. Run `dotnet build src/checkers-api -c Release` and
    `dotnet test src/checkers-api.tests -c Release`, including the SignalR suite.
@@ -94,10 +95,13 @@ or deploy. A merged commit gets its own build.
 5. On `main`, tag the tested local image with the full commit SHA and push
    it to `ghcr.io/emmanuel-torres/checkers` using the workflow's
    [`GITHUB_TOKEN`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
-   Capture the registry manifest digest returned by the push. Pull by
+   The [publication script](../scripts/publish-image.sh) checks the package's
+   visibility and repository link and captures the manifest digest from the push. Pull by
    `ghcr.io/emmanuel-torres/checkers@sha256:<digest>`, confirm the local
    image ID matches the tested image and repeat the HTTP and live checks.
-   The digest identifies the image contents even if a tag moves.
+   The digest identifies the image contents even if a tag moves. Only a passing
+   round trip sets `needs.publish.outputs.image` and records the verified
+   reference, source commit and run link in the Actions summary.
 6. Once the service in section 3 exists, a separate GitHub Actions job
    uses the [Render CLI](https://render.com/docs/cli) with `deploys create`,
    `--image` set to that full digest reference and `--wait`. Serialize
@@ -117,7 +121,11 @@ restricted to `main`.
 
 The existing Docker Hub account is an alternative if we change registries.
 GHCR lets Actions publish without another account token. Maintain a single
-registry and keep the active and rollback digests available there.
+registry. Retain all versions, including untagged ones. CI never deletes
+packages or versions. Before introducing any cleanup, record and exclude the
+first verified candidate, Render's configured default, the live image and
+every reserved rollback digest. Verify each can still be pulled by digest.
+If the protected set cannot be established, leave all versions in place.
 
 ## 3. Validate Render before switching DNS
 

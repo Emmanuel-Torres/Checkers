@@ -113,3 +113,16 @@ docker run --rm --platform linux/amd64 -e PORT=10000 -p 127.0.0.1:5080:10000 che
 
 Restarting the container clears all in-memory rooms. Use the two-process
 development setup above for live editing.
+
+### Verify a local image
+
+Run the same HTTP and SignalR checks as CI from the repository root. This
+requires Bash, Docker, Node.js 24, curl and jq. The script starts a disposable
+container on a random loopback port, checks the public files and runs the
+client suite. A missing or skipped live contract fails verification.
+
+```sh
+(cd src/checkers-client && npm ci)
+image_id=$(docker image inspect --format '{{.Id}}' checkers-online:local)
+bash scripts/verify-image.sh "$image_id"
+```

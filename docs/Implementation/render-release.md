@@ -1,7 +1,7 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phases 2–4 verified locally.** Phase 1 CI passed on the pull request and on
-`main`. The prior VM release remains unverified. Phases 5–11 are pending.
+**Status — Phase 5 container checks verified.** Publication awaits a verified
+`main` run. Phases 6–11 are pending. The prior VM release remains unverified.
 The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
@@ -282,45 +282,66 @@ registry write in 5.2. Keep Render deployment disabled throughout this phase.
 
 ### Summary
 
-- [ ] **5.1 Catch packaging failures before release.** GitHub shows whether the actual container can
+- [x] **5.1 Catch packaging failures before release.** GitHub shows whether the actual container can
       serve a game.
 - [ ] **5.2 Publish the tested image.** Each eligible main branch build produces a verified GHCR
       reference that can be deployed again without recompiling.
 
 ### Detailed implementation
 
-- [ ] **5.1 Catch packaging failures before release.**
-  - [ ] **5.1.1** After both source checks pass, build the root Dockerfile once for `linux/amd64`.
+- [x] **5.1 Catch packaging failures before release.**
+  - [x] **5.1.1** After both source checks pass, build the root Dockerfile once for `linux/amd64`.
         Load the result into the runner's Docker engine and capture its local image ID. Start an
         isolated container from that ID and wait for `/healthz` with a bounded timeout.
-  - [ ] **5.1.2** Make the job require the HTTP route checks and live contract against that container.
+  - [x] **5.1.2** Make the job require the HTTP route checks and live contract against that container.
         Fail if the hub URL is missing or the contract is skipped.
-  - [ ] **5.1.3** Always clean up the test container. Keep the local image on that runner for 5.2.
+  - [x] **5.1.3** Always clean up the test container. Keep the local image on that runner for 5.2.
         Record the commit and local ID. Remove sensitive values from diagnostics.
 - [ ] **5.2 Publish the tested image.**
-  - [ ] **5.2.1** Keep pull requests read-only. On a trusted push to `main`, run the same 5.1 steps
+  - [x] **5.2.1** Keep pull requests read-only. On a trusted push to `main`, run the same 5.1 steps
         in a job with `contents: read` and `packages: write`. Authenticate to GHCR with the job's
         `GITHUB_TOKEN` only after all checks pass. Keep Render credentials out of this job.
-  - [ ] **5.2.2** In that same job, tag the tested local ID as
+  - [x] **5.2.2** In that same job, tag the tested local ID as
         `ghcr.io/emmanuel-torres/checkers:sha-<full-commit-sha>` and push it. Link the package to
         this repository and keep it private. Capture the registry manifest digest from the push.
-  - [ ] **5.2.3** Pull the published reference by digest and compare the pulled image's local ID
+  - [x] **5.2.3** Pull the published reference by digest and compare the pulled image's local ID
         with the tested ID. Run the HTTP and live checks against the pulled image. Output the
         verified digest reference only on success. Save the commit, digest and workflow run together.
-  - [ ] **5.2.4** Keep verified images available in GHCR for redeployment. Protect the first candidate
+  - [x] **5.2.4** Keep verified images available in GHCR for redeployment. Protect the first candidate
         and, once selected, the configured default, live and rollback digests from cleanup.
 
 ### Validation and test coverage
 
-- [ ] 5.1 — Run the complete workflow on a clean checkout. Confirm a broken asset, failed startup or
+- [x] 5.1 — Run the complete workflow on a clean checkout. Confirm a broken asset, failed startup or
       skipped live contract fails the job. Restore the working inputs and record the passing run.
-- [ ] 5.1 — Record a two-browser reload against the candidate image. A successful hub contract alone
+- [x] 5.1 — Record a two-browser reload against the candidate image. A successful hub contract alone
       does not exercise React routing.
 - [ ] 5.2 — Confirm a pull request, including a fork, cannot publish. Confirm a failed source or
       container check prevents the push. Inspect a successful `main` run for a single image build,
       a private package and matching local IDs before and after the registry round trip.
-- [ ] 5.2 — Exercise a missing digest, a mismatched image and a failed post-pull check. Each must
+- [x] 5.2 — Exercise a missing digest, a mismatched image and a failed post-pull check. Each must
       leave the candidate ineligible for deployment. A registry push alone must never trigger Render.
+
+**5.1 review · December 21, 2026** — On [PR #12](https://github.com/Emmanuel-Torres/Checkers/pull/12),
+both source jobs passed but [the missing favicon](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50868378058)
+failed the container job at `8d69135`. After restoration, the [read-only run](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50868702403)
+at `95dbbe4` passed both source jobs, one AMD64 build, HTTP checks including ten assets
+and the live two-client contract. The tested local ID was
+`sha256:1281bb5c491a023a991a8c8e5c68f2d967248bd02f36ccb683d56769a771dd8d`.
+The [verification script](../../scripts/verify-image.sh) rejected an immediate container exit
+and cleaned up. Local checks also rejected a missing hub URL and a skipped live assertion.
+
+**Browser evidence** — The local candidate built from `dd60538` with the same application
+files ran on Docker Desktop. Two macOS in-app browser sessions at 1280 × 720 reloaded
+`/room` independently after three turns. Both kept their seats, board and turn.
+The next move applied once, and both forms cleared after leaving.
+
+**5.2 failure checks** — Local Docker and package API doubles exercised the
+[publication script](../../scripts/publish-image.sh). A PR, fork, other branch or public
+package was rejected before login. Missing and malformed digests, a different pulled ID
+and a failed post-pull test all left the verified output empty. Only the passing case
+emitted the expected digest. The [retention policy](../release-plan.md#cost-and-registry-access)
+keeps all GHCR versions. No workflow deletes images or invokes Render.
 
 ### Completion criteria
 
