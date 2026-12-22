@@ -5,6 +5,10 @@
   pointer-events: none;
 }
 
+[data-dimmed=true] > .piece {
+  opacity: .55;
+}
+
 [data-captured=true] > .piece {
   opacity: .35;
 }

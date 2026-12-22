@@ -92,7 +92,7 @@ export default function RoomView() {
         return (
             <main className={styles.container}>
                 <div className={styles.content} role="status">
-                    <img src={logo + "#pieces"} alt="" draggable={false} />
+                    <img className={styles.logo} src={logo + "#pieces"} alt="" draggable={false} />
                     <h1>{screen.title}</h1>
                     <p>{screen.message}{screen.loading && <WaitingDots />}</p>
                     <NoticeActions notice={screen} />

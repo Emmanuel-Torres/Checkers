@@ -7,6 +7,13 @@ The first visit after the server sleeps can take a little longer. If you see
 **Offline**, check your connection and select **Retry**. A disconnected player
 has 30 seconds to reclaim their seat while the same server is running.
 
+## Moving and capturing
+
+On your turn, your pieces that cannot move are dimmed. Select a bright
+piece to see its destinations. If any piece can capture, you must capture. Choose
+any complete jump sequence, even if another takes more pieces. A piece
+that becomes a king ends its turn immediately.
+
 ## How it works
 
 One ASP.NET Core process serves the React build and the SignalR hub.

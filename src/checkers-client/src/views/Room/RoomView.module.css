@@ -16,9 +16,18 @@
     margin: auto;
 }
 
-.content img {
+.logo {
+    display: block;
     width: 7rem;
     height: 5rem;
+    margin: 0 auto;
+}
+
+@media (max-height: 650px) {
+    .logo {
+        width: 5.25rem;
+        height: 3.75rem;
+    }
 }
 
 .content h1 {

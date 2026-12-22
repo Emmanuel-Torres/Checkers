@@ -169,6 +169,48 @@ public class SignalRTests
     }
 
     [Test]
+    public async Task BothPlayersSeeOnlyTheForcedJumpAndTheServerRejectsSkippingIt()
+    {
+        await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await _host.MoveAsync(await SameGameAsync(), [new Move(new(2, 0), new(3, 1))]);
+        await _guest.MoveAsync(await SameGameAsync(), [new Move(new(5, 3), new(4, 2))]);
+
+        var current = await SameGameAsync();
+        var options = current.GetProperty("validMoves").Deserialize<ValidMove[]>(JsonSerializerOptions.Web)!;
+        Move[] jump = [new Move(new(3, 1), new(5, 3))];
+        Assert.That(options.Single().MoveSequence, Is.EqualTo(jump));
+
+        await _host.RejectMoveAsync("InvalidMove", current, new[] { new Move(new(2, 6), new(3, 7)) });
+        await _host.MoveAsync(current, jump);
+        var next = await SameGameAsync();
+        Assert.That(next.GetProperty("revision").GetInt64(), Is.EqualTo(current.GetProperty("revision").GetInt64() + 1));
+        Assert.That(next.GetProperty("board")[4][2].ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
+    public async Task GuestMustJumpFromC4EvenWhenA4CanSlide()
+    {
+        await FillRoomAsync();
+        await _host.AcceptAsync("StartGameAsync");
+        await _host.MoveAsync(await SameGameAsync(), [new Move(new(2, 4), new(3, 5))]);
+        await _guest.MoveAsync(await SameGameAsync(), [new Move(new(5, 1), new(4, 0))]);
+        await _host.MoveAsync(await SameGameAsync(), [new Move(new(2, 6), new(3, 7))]);
+        await _guest.MoveAsync(await SameGameAsync(), [new Move(new(5, 3), new(4, 2))]);
+        await _host.MoveAsync(await SameGameAsync(), [new Move(new(2, 2), new(3, 3))]);
+
+        var current = await SameGameAsync();
+        var options = current.GetProperty("validMoves").Deserialize<ValidMove[]>(JsonSerializerOptions.Web)!;
+        Move[] jump = [new Move(new(4, 2), new(2, 4))];
+        Assert.That(options.Single().MoveSequence, Is.EqualTo(jump));
+
+        await _guest.RejectMoveAsync("InvalidMove", current, new[] { new Move(new(4, 0), new(3, 1)) });
+        await _guest.MoveAsync(current, jump);
+        var next = await SameGameAsync();
+        Assert.That(next.GetProperty("board")[3][3].ValueKind, Is.EqualTo(JsonValueKind.Null));
+    }
+
+    [Test]
     public async Task StillLegalMoveFromTwoTurnsAgoIsRejectedAndOnlyCallerGetsCurrentBoard()
     {
         await FillRoomAsync();

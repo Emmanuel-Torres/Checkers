@@ -496,9 +496,9 @@ Scenario: A failed jump after promotion leaves the original piece uncrowned
     |   |   |   |   |   |   |
   """
   When player O makes a move from '5,1 > 7,3 > 5,5'
-  Then the move should fail with error 'Pieces can only move one square when not capturing'
+  Then the move should fail with error 'Promotion ends the turn'
 
-Scenario: Player O wins with a triple jump that continues after promotion
+Scenario: Player O stops on promotion even when the new king could jump
   Given the following board with players O and X and player O is moving
   """
     |   |   |   |   |   |   |   .
@@ -510,19 +510,19 @@ Scenario: Player O wins with a triple jump that continues after promotion
     |   | X |   | X |   |   |   .
     |   |   |   |   |   |   |  
   """
-  When player O makes a move from '5,1 > 7,3 > 5,5 > 3,7'
+  When player O makes a move from '5,1 > 7,3'
   Then the board should look like this
-    """
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   | O$ .
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   |    .
-    |   |   |   |   |   |   |   
   """
-  And player O won the game
+    |   |   |    |   |   |   |   .
+    |   |   |    |   |   |   |   .
+    |   |   |    |   |   |   |   .
+    |   |   |    |   |   |   |   .
+    |   |   |    |   |   | X |   .
+    |   |   |    |   |   |   |   .
+    |   |   |    | X |   |   |   .
+    |   |   | O$ |   |   |   |
+  """
+  And player X should now be moving
 
 Scenario: Player X captures all player O pieces
   Given the following board with players O and X and player X is moving
@@ -583,7 +583,7 @@ Scenario: Player O cannot make a valid move
     |   |   |   |   |   |   |   .
     |   |   |   |   |   |   |   .
     |   |   |   |   |   |   |   .
-    |   |   |   |   |   |   |   .
+    |   | X |   |   |   |   |   .
     | O |   |   |   |   |   |   .
   X |   |   |   |   |   |   |   .
     | X |   | X |   |   |   |  
@@ -595,7 +595,7 @@ Scenario: Player O cannot make a valid move
     |   |   |   |   |   |   |   .
     |   |   |   |   |   |   |   .
     |   |   |   |   |   |   |   .
-    |   |   |   |   |   |   |   .
+    |   | X |   |   |   |   |   .
     | O |   |   |   |   |   |   .
   X |   | X |   |   |   |   |   .
     |   |   | X |   |   |   |  

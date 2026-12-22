@@ -11,21 +11,28 @@ const source = { row: 2, column: 0 };
 const destination = { row: 3, column: 1 };
 const validMoves = [{ destination, moveSequence: [{ source, destination }] }];
 
-function enabledSquares(yourId: string, currentTurnId?: string) {
+function squares(yourId: string, currentTurnId?: string) {
     const html = renderToStaticMarkup(<LanguageProvider>
         <BoardComponent board={board} hostId="host" yourId={yourId} isReversed={yourId === "host"}
             currentTurnId={currentTurnId} validMoves={validMoves} makeMove={() => {}} />
     </LanguageProvider>);
-    return [...html.matchAll(/<button [^>]*>/g)].map(match => match[0]).filter(button => !button.includes("disabled"));
+    return [...html.matchAll(/<button [^>]*>/g)].map(match => match[0]);
 }
 
-it("only enables sources sent with the board, even when another piece has space to move", () => {
-    const enabled = enabledSquares("host", "host");
+it("dims only local pieces without a legal move on your turn", () => {
+    const buttons = squares("host", "host");
+    const enabled = buttons.filter(button => !button.includes("disabled"));
     expect(enabled).toHaveLength(1);
     expect(enabled[0]).toContain("A6");
+    expect(enabled[0]).toContain('aria-pressed="false"');
+    const dimmed = buttons.filter(button => button.includes('data-dimmed="true"'));
+    expect(dimmed).toHaveLength(1);
+    expect(dimmed[0]).toContain("C6");
 });
 
-it("does not enable moves for the waiting player or during a pause", () => {
-    expect(enabledSquares("guest", "host")).toEqual([]);
-    expect(enabledSquares("host")).toEqual([]);
+it("keeps pieces disabled and undimmed while waiting or paused", () => {
+    for (const buttons of [squares("guest", "host"), squares("host")]) {
+        expect(buttons.every(button => button.includes("disabled"))).toBe(true);
+        expect(buttons.join("")).not.toContain('data-dimmed="true"');
+    }
 });

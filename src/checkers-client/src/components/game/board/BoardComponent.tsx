@@ -59,7 +59,8 @@ const BoardComponent: FC<Props> = (props) => {
                     // Previews still have the piece on the board. Completed moves retain a snapshot.
                     const ghost = captureIndex < 0 ? undefined : (lastMove?.capturedPieces[captureIndex] ?? piece);
                     const choices = destinations?.get(id);
-                    const selectable = props.currentTurnId === props.yourId && local && moves.has(id);
+                    const localTurn = props.currentTurnId === props.yourId && local;
+                    const selectable = localTurn && moves.has(id);
 
                     function selectSquare() {
                         if (picker) return;
@@ -78,6 +79,7 @@ const BoardComponent: FC<Props> = (props) => {
                         dark={row % 2 === column % 2} piece={piece} local={local}
                         host={(piece ?? ghost)?.ownerId === props.hostId}
                         selected={selected} selectable={selectable && !picker}
+                        dimmed={localTurn && !selectable}
                         ghost={ghost}
                         destination={picker ? choices === picker.choices : !!choices}
                         onSquareClicked={selectSquare} />;

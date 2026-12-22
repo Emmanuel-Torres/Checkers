@@ -12,13 +12,14 @@ type Props = {
     host: boolean;
     selected: boolean;
     selectable: boolean;
+    dimmed: boolean;
     destination: boolean;
     ghost?: Piece | null;
     onSquareClicked: () => void;
 };
 
 export default function SquareComponent({ position, dark, piece, local, host, selected,
-    selectable, destination, ghost, onSquareClicked }: Props) {
+    selectable, dimmed, destination, ghost, onSquareClicked }: Props) {
     const { t } = useLanguage();
     const visiblePiece = piece ?? ghost;
     const king = visiblePiece?.state === "King";
@@ -30,6 +31,7 @@ export default function SquareComponent({ position, dark, piece, local, host, se
 
     return (
         <button className={styles.square} data-dark={dark} data-captured={!!ghost} disabled={!selectable && !destination}
+            data-dimmed={dimmed || undefined}
             aria-label={label(position)} aria-pressed={piece ? selected : undefined}
             onClick={onSquareClicked}>
             {visiblePiece && <PieceComponent host={host} king={king} />}

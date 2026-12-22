@@ -137,7 +137,7 @@ Scenario: Player X requests the valid moves for a piece with 1 attack available
   | Destination | MoveSequence |
   | 5,5         | 7,7 > 5,5    |
 
-Scenario: Player X requests the valid moves for a piece with 1 attack move and 1 regular move
+Scenario: Only the capture is available when the same piece could also slide
   Given the following board with players O and X and player X is moving
   """
       |   |   |   |   |   |   |   .
@@ -153,7 +153,6 @@ Scenario: Player X requests the valid moves for a piece with 1 attack move and 1
   Then the following moves should be available
   | Destination | MoveSequence |
   | 5,7         | 7,5 > 5,7    |
-  | 6,4         | 7,5 > 6,4    |
 
 Scenario: Player X requests the valid moves for a piece with 2 attack moves
   Given the following board with players O and X and player X is moving
@@ -226,7 +225,6 @@ Scenario: Player X requests the valid moves for a regular piece with 1 double ju
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence    |
-  | 5,5         | 7,7 > 5,5       |
   | 3,3         | 7,7 > 5,5 > 3,3 |
 
 Scenario: Player X requests the valid moves for a regular piece with 1 linear triple jump attack available
@@ -244,8 +242,6 @@ Scenario: Player X requests the valid moves for a regular piece with 1 linear tr
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
-  | 5,5         | 7,7 > 5,5             |
-  | 3,3         | 7,7 > 5,5 > 3,3       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
 
 Scenario: Player X requests the valid moves for a regular piece with 1 triple jump and 1 double jump
@@ -263,8 +259,6 @@ Scenario: Player X requests the valid moves for a regular piece with 1 triple ju
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
-  | 5,5         | 7,7 > 5,5             |
-  | 3,3         | 7,7 > 5,5 > 3,3       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
   | 3,7         | 7,7 > 5,5 > 3,7       |
 
@@ -283,10 +277,7 @@ Scenario: Player X requests the valid moves for a regular piece with Y looking a
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
-  | 5,5         | 7,7 > 5,5             |
-  | 3,3         | 7,7 > 5,5 > 3,3       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
-  | 3,7         | 7,7 > 5,5 > 3,7       |
   | 1,5         | 7,7 > 5,5 > 3,7 > 1,5 |
 
 Scenario: Player X requests the valid moves for a king piece with a single attack move
@@ -321,10 +312,9 @@ Scenario: Player X requests the valid moves for a king piece with 1 double jump 
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence    |
-  | 5,5         | 7,7 > 5,5       |
   | 3,3         | 7,7 > 5,5 > 3,3 |
 
-Scenario: Player X requests the valid moves for a piece that can turn into king piece
+Scenario: A jump that crowns a regular piece ends the turn
   Given the following board with players O and X and player X is moving
   """
       |   |   |   |   |   |   |   .
@@ -340,9 +330,8 @@ Scenario: Player X requests the valid moves for a piece that can turn into king 
   Then the following moves should be available
   | Destination | MoveSequence          |
   | 0,2         | 2,0 > 0,2             |
-  | 2,4         | 2,0 > 0,2 > 2,4       |
 
-Scenario: Player X requests the valid moves for a king piece with two double jumps that end in same destination
+Scenario: A king must finish its four jumps in either direction
   Given the following board with players O and X and player X is moving
   """
       |   |   |   |   |    |   |   .
@@ -357,13 +346,7 @@ Scenario: Player X requests the valid moves for a king piece with two double jum
   When player X requests the valid moves for location '7,5'
   Then the following moves should be available
   | Destination | MoveSequence                |
-  | 5,7         | 7,5 > 5,7                   |
-  | 3,5         | 7,5 > 5,7 > 3,5             |
-  | 5,3         | 7,5 > 5,7 > 3,5 > 5,3       |
   | 7,5         | 7,5 > 5,7 > 3,5 > 5,3 > 7,5 |
-  | 5,3         | 7,5 > 5,3                   |
-  | 3,5         | 7,5 > 5,3 > 3,5             |
-  | 5,7         | 7,5 > 5,3 > 3,5 > 5,7       |
   | 7,5         | 7,5 > 5,3 > 3,5 > 5,7 > 7,5 |
 
 # NOTE: I tried doing this by hand, but im going to trust that this works lol.

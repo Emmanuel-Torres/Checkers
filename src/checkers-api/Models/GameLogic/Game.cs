@@ -14,6 +14,7 @@ public class Game
     private readonly List<List<Piece?>> _board;
     private Player _currentTurn;
     private Player? _winner;
+    private IReadOnlyList<ValidMove>? _legalMoves;
     private IReadOnlyList<ValidMove>? _moveOptions;
     public Game(string gameId, Player player1, Player player2, List<List<Piece?>>? startingBoard = null, Player? startingPlayer = null)
     {
@@ -48,8 +49,11 @@ public class Game
     public Player CurrentTurn => _currentTurn;
     public Player? Winner => _winner;
     public LastMoveInfo? LastMove { get; private set; }
+    // Keep all ordered paths for validation, even if they produce the same board.
+    private IReadOnlyList<ValidMove> LegalMoves => _legalMoves ??= GenerateLegalMoves();
+
     // Reuse one read-only set for game-over detection, broadcasts and reconnects.
-    internal IReadOnlyList<ValidMove> MoveOptions => _moveOptions ??= GetMoveOptions().ToList().AsReadOnly();
+    internal IReadOnlyList<ValidMove> MoveOptions => _moveOptions ??= LegalMoves.DistinctBy(MoveOutcome).ToList().AsReadOnly();
     public bool IsGameOver => _winner is not null;
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
@@ -57,34 +61,22 @@ public class Game
         if (IsGameOver || playerId != _currentTurn.PlayerId || source is null || !IsLocationInBounds(source))
             return [];
 
-        var piece = _board[source.row][source.column];
-        if (piece is null || piece.OwnerId != playerId)
-            return [];
-
-        var moves = GetRegularMoves(playerId, source, piece.State);
-        Traverse(playerId, source, source, piece.State, moves);
-        return moves;
+        return LegalMoves.Where(move => move.MoveSequence.First().Source == source);
     }
 
-    // Only collapse choices for display. Validation accepts every legal ordered path.
-    private IEnumerable<ValidMove> GetMoveOptions(string playerId, Location source)
+    private (Location Source, Location Destination, ulong Captures) MoveOutcome(ValidMove move)
     {
-        return GetValidMoves(playerId, source).DistinctBy(move =>
+        // One bit per captured square ignores jump order.
+        ulong captures = 0;
+        foreach (var step in move.MoveSequence)
         {
-            // The source is fixed for this query. One bit per captured square ignores jump order.
-            ulong captures = 0;
-            var king = _board[source.row][source.column]!.State == PieceState.King;
-            foreach (var step in move.MoveSequence)
+            if (Math.Abs(step.Destination.row - step.Source.row) == 2)
             {
-                if (Math.Abs(step.Destination.row - step.Source.row) == 2)
-                {
-                    var middle = GetMiddleLocation(step.Source, step.Destination);
-                    captures |= 1UL << (middle.row * 8 + middle.column);
-                }
-                king |= IsKingRow(playerId, step.Destination.row);
+                var middle = GetMiddleLocation(step.Source, step.Destination);
+                captures |= 1UL << (middle.row * 8 + middle.column);
             }
-            return (move.Destination, captures, king);
-        });
+        }
+        return (move.MoveSequence.First().Source, move.Destination, captures);
     }
 
     public void MakeMove(string playerId, IEnumerable<Move> moves)
@@ -171,6 +163,8 @@ public class Game
                 return "Regular pieces cannot move backwards";
             if (Math.Abs(delta) != Math.Abs(destination.column - source.column))
                 return "Pieces can only move diagonally";
+            if (Math.Abs(delta) == 1 && steps.Length == 1)
+                return "You must capture when a jump is available";
             if (Math.Abs(delta) == 1)
                 return step == steps[0] ? "Piece can only make one regular move per turn"
                                         : "Piece cannot make a regular move after capturing";
@@ -179,22 +173,23 @@ public class Game
             if (Math.Abs(delta) != 2 || _board[middle.row][middle.column] is null)
                 return "Pieces can only move one square when not capturing";
 
-            king |= IsKingRow(playerId, destination.row);
+            if (!king && IsKingRow(playerId, destination.row) && step != steps[^1])
+                return "Promotion ends the turn";
             source = destination;
         }
 
-        return "Invalid capture sequence";
+        return LegalMoves.Any(move => move.MoveSequence.Take(steps.Length).SequenceEqual(steps))
+            ? "You must complete the capture sequence"
+            : "Invalid capture sequence";
     }
 
-    private List<ValidMove> GetRegularMoves(string playerId, Location source, PieceState state)
+    private IEnumerable<ValidMove> GetRegularMoves(string playerId, Location source, PieceState state)
     {
-        var moves = new List<ValidMove>();
         foreach (var destination in Destinations(playerId, source, state, 1))
         {
             if (_board[destination.row][destination.column] is null)
-                moves.Add(new ValidMove(destination, [new Move(source, destination)]));
+                yield return new ValidMove(destination, [new Move(source, destination)]);
         }
-        return moves;
     }
 
     private IEnumerable<Location> Destinations(string playerId, Location source, PieceState state, int distance)
@@ -218,6 +213,7 @@ public class Game
     {
         sequence ??= [];
         captured ??= [];
+        var canContinue = false;
 
         foreach (var destination in Destinations(playerId, currentSource, state, 2))
         {
@@ -228,26 +224,34 @@ public class Game
             if (destination != originalSource && _board[destination.row][destination.column] is not null)
                 continue;
 
+            canContinue = true;
             List<Move> path = [.. sequence, new Move(currentSource, destination)];
-            validMoves.Add(new ValidMove(destination, path));
-            var nextState = IsKingRow(playerId, destination.row) ? PieceState.King : state;
-            Traverse(playerId, originalSource, destination, nextState, validMoves, path, [.. captured, middle]);
+            // A regular piece keeps its forward direction until the turn ends, even at the king row.
+            Traverse(playerId, originalSource, destination, state, validMoves, path, [.. captured, middle]);
         }
+
+        if (!canContinue && sequence.Count > 0)
+            validMoves.Add(new ValidMove(currentSource, sequence.AsReadOnly()));
     }
 
-    private IEnumerable<ValidMove> GetMoveOptions()
+    private List<ValidMove> GenerateLegalMoves()
     {
         var playerId = _currentTurn.PlayerId;
+        var captures = new List<ValidMove>();
+        var regular = new List<ValidMove>();
         for (int row = 0; row < 8; row++)
         {
             for (int column = 0; column < 8; column++)
             {
-                if (_board[row][column]?.OwnerId != playerId) continue;
-                // Deduplicate equivalent paths within each source, never across pieces.
-                foreach (var move in GetMoveOptions(playerId, new Location(row, column)))
-                    yield return move;
+                var piece = _board[row][column];
+                if (piece?.OwnerId != playerId) continue;
+                var source = new Location(row, column);
+                Traverse(playerId, source, source, piece.State, captures);
+                if (captures.Count == 0)
+                    regular.AddRange(GetRegularMoves(playerId, source, piece.State));
             }
         }
+        return captures.Count > 0 ? captures : regular;
     }
 
     private bool IsKingRow(string playerId, int row)
@@ -258,6 +262,7 @@ public class Game
     private void CycleTurn()
     {
         _currentTurn = GetOppositePlayer();
+        _legalMoves = null;
         _moveOptions = null;
     }
 
