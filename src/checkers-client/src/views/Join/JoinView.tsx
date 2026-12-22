@@ -10,7 +10,7 @@ type Props = Omit<ComponentProps<typeof RoomForm>, "mode">;
 
 const JoinView: FC<Props> = (props) => {
     const { t } = useLanguage();
-    const [mode, setMode] = useState<"Create" | "Join">("Join");
+    const [mode, setMode] = useState<"Create" | "Join">(props.initialCode ? "Join" : "Create");
 
     return (
         <main className={styles.container}>
