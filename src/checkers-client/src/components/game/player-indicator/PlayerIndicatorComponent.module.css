@@ -9,9 +9,16 @@
   text-transform: uppercase;
 }
 
-.row :is(img, svg) {
+.checker {
+  position: relative;
   flex: none;
   width: min(9cqw, 2.5rem);
+  aspect-ratio: 1;
+}
+
+.checker > :is(img, svg) {
+  display: block;
+  width: 100%;
 }
 
 .name {
@@ -72,6 +79,34 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .checker[data-active="true"] > :is(img, svg) {
+    animation: hop var(--waiting-cycle) step-end infinite;
+  }
+
+  .checker[data-active="true"]::before,
+  .checker[data-active="true"]::after {
+    content: "";
+    position: absolute;
+    aspect-ratio: 1;
+    background: var(--lavender);
+    clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%,
+      67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%);
+    animation: sparkle var(--waiting-cycle) step-end infinite;
+  }
+
+  .checker[data-active="true"]::before {
+    width: 31%;
+    right: -17%;
+    top: -16%;
+  }
+
+  .checker[data-active="true"]::after {
+    width: 22%;
+    left: -15%;
+    top: 57%;
+    animation-delay: calc(var(--waiting-cycle) / -2);
+  }
+
   .loader span {
     --pulse-cycle: 3.6s;
     animation: pulse var(--pulse-cycle) step-end infinite;
@@ -84,6 +119,21 @@
   .loader span:nth-child(3) {
     animation-delay: calc(var(--pulse-cycle) * 2 / 3);
   }
+}
+
+@keyframes hop {
+  0%, 62%, 100% { transform: none; }
+  10%, 54% { transform: translateY(-1px); }
+  14%, 49% { transform: translateY(-3px); }
+  20%, 33% { transform: translateY(-5px); }
+  26% { transform: translateY(-6px); }
+}
+
+@keyframes sparkle {
+  0%, 45%, 100% { opacity: 0; }
+  14%, 41% { opacity: 0.45; transform: scale(0.6); }
+  19%, 34% { opacity: 1; transform: scale(0.8); }
+  24% { opacity: 1; transform: scale(1); }
 }
 
 @keyframes pulse {

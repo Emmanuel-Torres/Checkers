@@ -14,11 +14,14 @@ type Props = {
 export default function PlayerIndicatorComponent({ name, local, host, active, reconnecting }: Props) {
     const { t } = useLanguage();
     const id = useId();
+    const showTurn = active && !reconnecting;
     const turn = local ? t.yourTurn : t.theirTurn;
 
     return (
         <div className={styles.row}>
-            <PieceComponent host={host} />
+            <span className={styles.checker} data-active={showTurn}>
+                <PieceComponent host={host} />
+            </span>
             <button className={styles.name} popoverTarget={id} title={name}>{name}</button>
             <button id={id} popover="auto" popoverTarget={id} popoverTargetAction="hide"
                 className={styles.fullName}>{name}</button>
@@ -27,7 +30,7 @@ export default function PlayerIndicatorComponent({ name, local, host, active, re
                     <span /><span /><span />
                 </span>
             ) : (
-                <span role="status" className={styles.status}>{active ? turn : ""}</span>
+                <span role="status" className={styles.status}>{showTurn ? turn : ""}</span>
             )}
         </div>
     );
