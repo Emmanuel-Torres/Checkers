@@ -46,6 +46,7 @@ public class Game
     public List<List<Piece?>> Board => _board;
     public Player CurrentTurn => _currentTurn;
     public Player? Winner => _winner;
+    public LastMoveInfo? LastMove { get; private set; }
     public bool IsGameOver => _winner is not null;
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
@@ -118,6 +119,7 @@ public class Game
 
     private void ApplyMove(ValidMove move)
     {
+        var captured = new List<PieceInfo>();
         var source = move.MoveSequence.First().Source;
         var piece = _board[source.row][source.column]!;
         _board[source.row][source.column] = null;
@@ -127,6 +129,8 @@ public class Game
             if (Math.Abs(step.Source.row - step.Destination.row) == 2)
             {
                 var middle = GetMiddleLocation(step.Source, step.Destination);
+                var taken = _board[middle.row][middle.column]!;
+                captured.Add(new PieceInfo(taken.OwnerId, taken.State));
                 _board[middle.row][middle.column] = null;
             }
 
@@ -135,6 +139,7 @@ public class Game
         }
 
         _board[move.Destination.row][move.Destination.column] = piece;
+        LastMove = new LastMoveInfo(move.MoveSequence.ToList().AsReadOnly(), captured.AsReadOnly());
     }
 
     // Only explain a rejected sequence. GetValidMoves decides which turns are legal.

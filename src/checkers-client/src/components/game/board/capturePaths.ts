@@ -1,4 +1,5 @@
 import type Location from "../../../models/game/location";
+import type Move from "../../../models/game/move";
 import type ValidMove from "../../../models/game/validMove";
 
 export const squareId = ({ row, column }: Location) => row * 8 + column;
@@ -16,9 +17,11 @@ export function groupDestinations(source: Location | undefined, moves: ValidMove
     return groups;
 }
 
-export function captureSquares(move: ValidMove) {
-    return move.moveSequence.map(({ source, destination }) =>
-        (squareId(source) + squareId(destination)) / 2);
+export const isJump = ({ source, destination }: Move) => Math.abs(source.row - destination.row) === 2;
+
+export function captureSquares(move: Pick<ValidMove, "moveSequence">) {
+    return move.moveSequence.filter(isJump)
+        .map(({ source, destination }) => (squareId(source) + squareId(destination)) / 2);
 }
 
 export function center(id: number, reversed: boolean) {

@@ -42,6 +42,8 @@ public class SessionRecoveryTests
         Assert.That(restored.Room.IsPaused, Is.False);
         Assert.That(restored.Game!.NextPlayerTurn, Is.SameAs(_guest.Player));
         Assert.That(restored.Game.Board[3][1]?.OwnerId, Is.EqualTo("host"));
+        Assert.That(restored.Game.LastMove!.MoveSequence.Single(), Is.EqualTo(new Move(new(2, 0), new(3, 1))));
+        Assert.That(restored.Game.LastMove.CapturedPieces, Is.Empty);
         Assert.That(_rooms.GetValidMoves("c", new Location(5, 1)).Choices, Is.Not.Empty);
         _clock.Now = _clock.Now.AddSeconds(10);
         Assert.That(_rooms.ExpireDisconnected(), Is.Empty);

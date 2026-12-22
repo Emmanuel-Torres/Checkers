@@ -1,0 +1,12 @@
+.trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: var(--lavender);
+  pointer-events: none;
+}
+
+.origin { fill: none; stroke: var(--lavender); stroke-width: 2; shape-rendering: crispEdges; }
+.trace rect { fill: var(--orchid); stroke: var(--lavender); stroke-width: 2; }
+.trace text { fill: var(--ink); font: 11px 'Press Start 2P', monospace; }
+.cross { stroke: var(--lavender); stroke-width: 4; }

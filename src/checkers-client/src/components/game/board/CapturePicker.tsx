@@ -1,7 +1,7 @@
 import { useLanguage } from "../../../i18n/LanguageProvider";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type ValidMove from "../../../models/game/validMove";
-import { captureSquares, center, menuPosition, squareId } from "./capturePaths";
+import { menuPosition } from "./capturePaths";
 import styles from "./CapturePicker.module.css";
 
 type Props = {
@@ -45,8 +45,7 @@ export default function CapturePicker({ paths, preview, reversed, choose, close,
         menu.current?.querySelectorAll("button")[index]?.focus({ preventScroll: true });
     }
 
-    return <>
-        {preview && <Trace path={preview} reversed={reversed} />}
+    return (
         <div className={styles.menu} data-flip={flip} data-docked={docked} ref={menu} role="dialog" aria-label={t.chooseRoute}
             style={{ left: left * 12.5 + "%", top: top * 12.5 + "%",
                 width: width * 12.5 + "%", height: height * 12.5 + "%" }}
@@ -68,30 +67,5 @@ export default function CapturePicker({ paths, preview, reversed, choose, close,
                 </button>
             </div>}
         </div>
-    </>;
-}
-
-function Trace({ path, reversed }: { path: ValidMove; reversed: boolean }) {
-    const point = (id: number) => {
-        const { x, y } = center(id, reversed);
-        return [x * 50, y * 50];
-    };
-    const captures = captureSquares(path);
-    return <svg className={styles.trace} viewBox="0 0 400 400" aria-hidden="true">
-        {path.moveSequence.map(({ source, destination }, i) => {
-            const [a, b] = point(squareId(source));
-            const [x, y] = point(squareId(destination));
-            const [cx, cy] = point(captures[i]);
-            const angle = Math.atan2(y - b, x - a) * 180 / Math.PI;
-            return <g key={i}>
-                <line x1={a + (x-a)*.18} y1={b + (y-b)*.18} x2={x + (a-x)*.18} y2={y + (b-y)*.18} />
-                <path transform={`translate(${a + (x-a)*.7} ${b + (y-b)*.7}) rotate(${angle})`} d="M8 0L-6 -8V8Z" />
-                <path className={styles.cross} transform={`translate(${cx} ${cy})`} d="M-7 -7L7 7M7 -7L-7 7" />
-                {i < path.moveSequence.length - 1 && <g transform={`translate(${x} ${y})`}>
-                    <rect x="-13" y="-13" width="26" height="26" />
-                    <text textAnchor="middle" y="6">{i + 1}</text>
-                </g>}
-            </g>;
-        })}
-    </svg>;
+    );
 }

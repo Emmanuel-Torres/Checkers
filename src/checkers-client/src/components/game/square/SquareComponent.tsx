@@ -13,14 +13,15 @@ type Props = {
     selected: boolean;
     selectable: boolean;
     destination: boolean;
-    captured: boolean;
+    ghost?: Piece | null;
     onSquareClicked: () => void;
 };
 
 export default function SquareComponent({ position, dark, piece, local, host, selected,
-    selectable, destination, captured, onSquareClicked }: Props) {
+    selectable, destination, ghost, onSquareClicked }: Props) {
     const { t } = useLanguage();
-    const king = piece?.state === "King";
+    const visiblePiece = piece ?? ghost;
+    const king = visiblePiece?.state === "King";
     const square = t.square;
     const label = selected && destination ? square.returnTo
         : !piece ? (destination ? square.moveTo : square.empty)
@@ -28,10 +29,10 @@ export default function SquareComponent({ position, dark, piece, local, host, se
         : (king ? square.theirKing : square.theirPiece);
 
     return (
-        <button className={styles.square} data-dark={dark} data-captured={captured} disabled={!selectable && !destination}
+        <button className={styles.square} data-dark={dark} data-captured={!!ghost} disabled={!selectable && !destination}
             aria-label={label(position)} aria-pressed={piece ? selected : undefined}
             onClick={onSquareClicked}>
-            {piece && <PieceComponent host={host} king={king} />}
+            {visiblePiece && <PieceComponent host={host} king={king} />}
             {destination && (selected
                 ? <svg className={styles.return} viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M20 4v9h-9l3.5-3.5A5 5 0 1 0 16 15h4a9 9 0 1 1-3-8z" />

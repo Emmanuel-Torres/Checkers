@@ -1,6 +1,7 @@
 using checkers_api.Models;
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
+using checkers_api.Models.Responses;
 using NUnit.Framework;
 
 namespace checkers_api.tests;
@@ -24,11 +25,13 @@ public class MoveSequenceTests
         var before = game.Board.SelectMany(row => row).Select(piece => piece?.ToString()).ToArray();
         var turn = game.CurrentTurn;
         var winner = game.Winner;
+        var lastMove = game.LastMove;
 
         Assert.Throws<CommandRejectedException>(() => game.MakeMove(turn.PlayerId, moves));
         Assert.That(game.Board.SelectMany(row => row).Select(piece => piece?.ToString()), Is.EqualTo(before));
         Assert.That(game.CurrentTurn, Is.SameAs(turn));
         Assert.That(game.Winner, Is.SameAs(winner));
+        Assert.That(game.LastMove, Is.SameAs(lastMove));
     }
 
     [Test]
@@ -123,14 +126,24 @@ public class MoveSequenceTests
     public void DistinctPathsToSameSquareCaptureOnlyRequestedPieces()
     {
         var game = CreateGame((2, 2, "A"), (3, 1, "B"), (3, 3, "B"), (5, 1, "B"), (5, 3, "B"));
+        game.Board[5][1]!.KingPiece();
         Assert.That(game.GetMoveOptions("A", new Location(2, 2))
             .Count(m => m.Destination == new Location(6, 2)), Is.EqualTo(2));
-        game.MakeMove("A", [Step(2, 2, 4, 0), Step(4, 0, 6, 2)]);
+        Move[] chosen = [Step(2, 2, 4, 0), Step(4, 0, 6, 2)];
+        game.MakeMove("A", chosen);
         Assert.That(game.Board[6][2]?.OwnerId, Is.EqualTo("A"));
         Assert.That(game.Board[3][1], Is.Null);
         Assert.That(game.Board[5][1], Is.Null);
         Assert.That(game.Board[3][3]?.OwnerId, Is.EqualTo("B"));
         Assert.That(game.Board[5][3]?.OwnerId, Is.EqualTo("B"));
         Assert.That(game.CurrentTurn.PlayerId, Is.EqualTo("B"));
+        var snapshot = new GameInfo("room", game, 1);
+        AssertRejected(game, Step(3, 3, 4, 2));
+        game.MakeMove("B", [Step(3, 3, 2, 2)]);
+        Assert.That(game.LastMove!.CapturedPieces, Is.Empty);
+        Assert.That(snapshot.LastMove!.MoveSequence, Is.EqualTo(chosen));
+        Assert.That(snapshot.LastMove.CapturedPieces, Is.EqualTo(new[] {
+            new PieceInfo("B", PieceState.Regular), new PieceInfo("B", PieceState.King)
+        }));
     }
 }

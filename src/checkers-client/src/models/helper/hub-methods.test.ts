@@ -48,7 +48,7 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         const [game] = await started;
         expect(game).toMatchObject({
             roomId: owner.room.roomId, gameId: expect.any(String), revision: expect.any(Number),
-            nextPlayerTurn: owner.player, winner: null, isGameOver: false,
+            nextPlayerTurn: owner.player, winner: null, isGameOver: false, lastMove: null,
         });
         expect(game.board[2][0]).toEqual({ ownerId: owner.player.playerId, state: "Regular" });
         const source = { row: 2, column: 0 };
@@ -67,6 +67,7 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         const [turn] = await moved;
         expect(turn.board[2][0]).toBeNull();
         expect(turn.board[3][1]).toEqual(game.board[2][0]);
+        expect(turn.lastMove).toEqual({ moveSequence: request.moves, capturedPieces: [] });
         expect(turn.revision).toBeGreaterThan(game.revision);
         expect(turn.nextPlayerTurn).toEqual(visitor.player);
         expect(await command(host, "MakeMoveAsync", request)).toEqual({

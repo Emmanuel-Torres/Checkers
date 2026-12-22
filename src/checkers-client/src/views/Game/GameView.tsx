@@ -34,6 +34,7 @@ export default function GameView({ roomInfo, gameInfo, player, isRoomOwner,
                     reconnecting={opponentReconnecting} active={!!turn && turn === opponent?.playerId} />
                 <BoardComponent key={gameInfo.gameId + ":" + gameInfo.revision + ":" + turn} currentTurnId={turn}
                     hostId={roomInfo.roomOwner.playerId} yourId={player.playerId} board={board} isReversed={isRoomOwner}
+                    lastMove={turn === player.playerId ? gameInfo.lastMove : undefined}
                     validMoves={validMoves} getValidMoves={getValidMoves} makeMove={makeMove} />
                 <PlayerIndicatorComponent name={player.name} local host={isRoomOwner} reconnecting={reconnecting}
                     active={turn === player.playerId} />

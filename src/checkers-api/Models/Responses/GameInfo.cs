@@ -5,6 +5,8 @@ namespace checkers_api.Models.Responses;
 
 public sealed record PieceInfo(string OwnerId, PieceState State);
 
+public sealed record LastMoveInfo(IReadOnlyList<Move> MoveSequence, IReadOnlyList<PieceInfo> CapturedPieces);
+
 public sealed class GameInfo
 {
     public string GameId { get; }
@@ -13,6 +15,7 @@ public sealed class GameInfo
     public bool IsGameOver { get; }
     public Player NextPlayerTurn { get; }
     public Player? Winner { get; }
+    public LastMoveInfo? LastMove { get; }
     public IReadOnlyList<IReadOnlyList<PieceInfo?>> Board { get; }
 
     internal IReadOnlyList<string> RecipientIds { get; set; } = [];
@@ -24,6 +27,7 @@ public sealed class GameInfo
         Revision = revision;
         NextPlayerTurn = game.CurrentTurn;
         Winner = game.Winner;
+        LastMove = game.LastMove;
         IsGameOver = game.IsGameOver;
         // A later turn may move or crown a piece while SignalR serializes this update.
         Board = game.Board.ConvertAll(row => row.ConvertAll(piece =>

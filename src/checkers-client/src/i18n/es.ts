@@ -40,6 +40,7 @@ export const es: typeof en = {
     yourTurn: "Tu turno",
     theirTurn: "Turno rival",
     board: "Tablero de damas",
+    lastMove: route => `Último movimiento del rival desde ${route}`,
     square: {
         returnTo: pos => `Volver a ${pos}`,
         moveTo: pos => `Mover a ${pos}`,

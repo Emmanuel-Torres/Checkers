@@ -420,7 +420,13 @@ public class SignalRTests
             Assert.That(game.GetProperty("revision").GetInt64(), Is.EqualTo(++revision));
             Assert.That(game.GetProperty("isGameOver").GetBoolean(), Is.EqualTo(i == turns.Length - 1), $"Turn {i + 1}");
             if (i == 11)
+            {
                 Assert.That(game.GetProperty("board")[0][2].GetProperty("state").GetString(), Is.EqualTo("King"));
+                var last = game.GetProperty("lastMove");
+                Assert.That(last.GetProperty("moveSequence")[1].GetProperty("destination").GetProperty("row").GetInt32(), Is.Zero);
+                Assert.That(last.GetProperty("capturedPieces").GetArrayLength(), Is.EqualTo(2));
+                Assert.That(last.GetProperty("capturedPieces")[0].GetProperty("state").GetString(), Is.EqualTo("Regular"));
+            }
             if (i == turns.Length - 1)
                 Assert.That(game.GetProperty("winner").GetProperty("playerId").GetString(), Is.EqualTo(guest.Player.PlayerId));
         }
@@ -434,6 +440,7 @@ public class SignalRTests
         Assert.That(JsonElement.DeepEquals(initial.GetProperty("board"), rematch.GetProperty("board")), Is.True);
         Assert.That(rematch.GetProperty("isGameOver").GetBoolean(), Is.False);
         Assert.That(rematch.GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(rematch.GetProperty("lastMove").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(rematch.GetProperty("roomId").GetString(), Is.EqualTo(guest.Room.RoomId));
         Move[] firstTurn = [new Move(new(2, 0), new(3, 1))];
         await _host.RejectMoveAsync("StaleMove", initial, firstTurn);

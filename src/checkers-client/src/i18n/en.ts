@@ -38,6 +38,7 @@ export const en = {
     yourTurn: "Your turn",
     theirTurn: "Their turn",
     board: "Checkers board",
+    lastMove: (route: string) => `Opponent's last move from ${route}`,
     square: {
         returnTo: (pos: string) => `Return to ${pos}`,
         moveTo: (pos: string) => `Move to ${pos}`,
