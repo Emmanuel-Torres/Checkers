@@ -221,15 +221,6 @@ public class RoomManager : IRoomManager
         }
     }
 
-    public MoveOptions GetValidMoves(string connectionId, Location source)
-    {
-        lock (_gate)
-        {
-            var seat = ActiveSeat(connectionId);
-            return seat.Room.GetValidMoves(seat.Player.PlayerId, source);
-        }
-    }
-
     public GameInfo MakeMove(string connectionId, MoveRequest request)
     {
         lock (_gate)

@@ -82,7 +82,7 @@ public class HubCommandTests
         var initial = _rooms.StartGame("a");
         Assert.That((await guest.MakeMoveAsync(new(initial.GameId, initial.Revision, []))).ErrorCode, Is.EqualTo(CommandError.NotYourTurn));
         Assert.That((await host.MakeMoveAsync(new(initial.GameId, initial.Revision, []))).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
-        Assert.That((await host.GetValidMovesAsync(new Location(-1, 0))).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
+        Assert.That((await host.MakeMoveAsync(new(initial.GameId, initial.Revision, [new Move(new(-1, 0), new(0, 1))]))).ErrorCode, Is.EqualTo(CommandError.InvalidMove));
         _callbacks.VerifyNoOtherCalls();
         Assert.That((await host.MakeMoveAsync(new(initial.GameId, initial.Revision, [new Move(new(2, 0), new(3, 1))]))).Success, Is.True);
         _callbacks.Verify(c => c.SendGameInfoAsync(It.IsAny<GameInfo>()), Times.Once);
@@ -130,7 +130,8 @@ public class HubCommandTests
         var result = await host.MakeMoveAsync(new(initial.GameId, initial.Revision, [new Move(new(2, 0), new(3, 1))]));
         Assert.That(result.ErrorCode, Is.EqualTo(CommandError.UpdateFailed));
         AssertCommandLog(LogLevel.Warning, nameof(CheckersHub.MakeMoveAsync), error);
-        Assert.That(_rooms.GetValidMoves("b", new Location(5, 1)).Choices, Is.Not.Empty);
+        _callbacks.Verify(c => c.SendGameInfoAsync(It.Is<GameInfo>(g =>
+            g.NextPlayerTurn.PlayerId == "guest" && g.ValidMoves.Count > 0)), Times.Once);
     }
 
     [Test]

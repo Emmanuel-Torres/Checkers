@@ -26,9 +26,9 @@ function renderGame(lastMove: LastMove | null, player = guest) {
     return renderToStaticMarkup(<LanguageProvider>
         <GameView player={player} isRoomOwner={player === host} closed={false} reconnecting={false}
             roomInfo={{ roomId: "room", roomOwner: host, roomGuest: guest, revision: 1, isPaused: false }}
-            gameInfo={{ roomId: "room", gameId: "game", revision: 2, board, lastMove,
+            gameInfo={{ roomId: "room", gameId: "game", revision: 2, board, lastMove, validMoves: [],
                 nextPlayerTurn: guest, winner: null, isGameOver: false }}
-            validMoves={[]} getValidMoves={() => {}} makeMove={() => {}} onLeave={() => {}} />
+            makeMove={() => {}} onLeave={() => {}} />
     </LanguageProvider>);
 }
 

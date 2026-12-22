@@ -35,7 +35,7 @@ public class SessionRecoveryTests
         var initial = _rooms.StartGame("a");
         _rooms.MakeMove("a", new MoveRequest(initial.GameId, initial.Revision, [new Move(new Location(2, 0), new Location(3, 1))]));
         Assert.That(_rooms.Disconnect("b")!.IsPaused, Is.True);
-        Assert.Throws<CommandRejectedException>(() => _rooms.GetValidMoves("a", new Location(3, 1)));
+        Assert.Throws<CommandRejectedException>(() => _rooms.MakeMove("a", new MoveRequest(initial.GameId, initial.Revision, [])));
         _clock.Now = _clock.Now.AddSeconds(29);
         var restored = _rooms.Resume("c", _guest.Token)!;
         Assert.That(restored.Player, Is.SameAs(_guest.Player));
@@ -44,7 +44,7 @@ public class SessionRecoveryTests
         Assert.That(restored.Game.Board[3][1]?.OwnerId, Is.EqualTo("host"));
         Assert.That(restored.Game.LastMove!.MoveSequence.Single(), Is.EqualTo(new Move(new(2, 0), new(3, 1))));
         Assert.That(restored.Game.LastMove.CapturedPieces, Is.Empty);
-        Assert.That(_rooms.GetValidMoves("c", new Location(5, 1)).Choices, Is.Not.Empty);
+        Assert.That(restored.Game.ValidMoves.Any(m => m.MoveSequence.First().Source == new Location(5, 1)), Is.True);
         _clock.Now = _clock.Now.AddSeconds(10);
         Assert.That(_rooms.ExpireDisconnected(), Is.Empty);
     }

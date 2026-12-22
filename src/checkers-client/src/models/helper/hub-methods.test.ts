@@ -52,12 +52,9 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         });
         expect(game.board[2][0]).toEqual({ ownerId: owner.player.playerId, state: "Regular" });
         const source = { row: 2, column: 0 };
-        const choices = next(host, "SendValidMovesAsync");
-        expect(await command(host, "GetValidMovesAsync", source)).toEqual(ok);
-        const [{ gameId, revision, source: origin, choices: moves }] = await choices;
-        expect(origin).toEqual(source);
-        expect(gameId).toEqual(game.gameId);
-        expect(revision).toEqual(game.revision);
+        const { gameId, revision, validMoves } = game;
+        expect(validMoves).toHaveLength(7);
+        const moves = validMoves.filter(m => m.moveSequence[0].source.column === source.column);
         const destination = { row: 3, column: 1 };
         expect(moves).toEqual([{ destination, moveSequence: [{ source, destination }] }]);
 
@@ -70,6 +67,8 @@ it.runIf(url)("exchanges every typed command and callback with the checkers API"
         expect(turn.lastMove).toEqual({ moveSequence: request.moves, capturedPieces: [] });
         expect(turn.revision).toBeGreaterThan(game.revision);
         expect(turn.nextPlayerTurn).toEqual(visitor.player);
+        expect(turn.validMoves).toHaveLength(7);
+        expect(turn.validMoves.every(m => m.moveSequence[0].source.row === 5)).toBe(true);
         expect(await command(host, "MakeMoveAsync", request)).toEqual({
             success: false, errorCode: "StaleMove", currentGame: turn,
         });

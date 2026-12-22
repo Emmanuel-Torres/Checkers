@@ -1,6 +1,6 @@
 using checkers_api.Models.GameLogic;
 using checkers_api.Models.GameModels;
-using checkers_api.tests.Helpers;
+using checkers_api.Models.Responses;
 using AwesomeAssertions;
 using Reqnroll;
 
@@ -65,7 +65,7 @@ public class RoomSteps
         try
         {
             var room = _scenarioContext.Get<Room>("currentRoom");
-            room.StartGame(ownerId);
+            _scenarioContext["board"] = room.StartGame(ownerId);
         }
         catch (Exception ex)
         {
@@ -89,17 +89,29 @@ public class RoomSteps
     }
 
     [Scope(Feature = "Room")]
-    [When (@"player (.*) tries to get valid moves for location '(.*)' in room '(.*)'")]
-    public void PlayerTriesToGetValidMovesForLocationInRoom(string playerId, string source, string roomId)
+    [When(@"player (.*) tries to play an opening move")]
+    public void PlayerTriesToPlayAnOpeningMove(string playerId)
     {
         try
         {
             var room = _scenarioContext.Get<Room>("currentRoom");
-            room.GetValidMoves(playerId, Parser.ParseLocationFromString(source));
+            room.MakeMove(playerId, new(room.Game?.Id ?? "", 1, [new Move(new(2, 0), new(3, 1))]));
         }
         catch (Exception ex)
         {
             _scenarioContext.Add("actionException", ex);
+        }
+    }
+
+    [Then(@"the board should include (.*) moves for player (.*)")]
+    public void BoardIncludesMoves(int count, string playerId)
+    {
+        var game = _scenarioContext.Get<GameInfo>("board");
+        game.ValidMoves.Should().HaveCount(count);
+        foreach (var move in game.ValidMoves)
+        {
+            var source = move.MoveSequence.First().Source;
+            game.Board[source.row][source.column]!.OwnerId.Should().Be(playerId);
         }
     }
 

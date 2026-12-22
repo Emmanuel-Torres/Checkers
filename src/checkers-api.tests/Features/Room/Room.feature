@@ -49,36 +49,18 @@ Scenario: Another player (not room owner) tries to kick guet player from room
   When player Y tries to kick the guest player of room 'room1'
   Then the action should fail with error 'Only room owner can kick guest player from room'
 
-Scenario: Room owner tries to get valid moves without starting a game
+Scenario: Room owner tries to move before the game starts
   Given player O and player X are in room 'room1'
-  When player O tries to get valid moves for location '0,0' in room 'room1'
-  Then the action should fail with error 'Cannot get valid moves because a game has not started'
+  When player O tries to play an opening move
+  Then the action should fail with error 'Cannot make move because a game has not started'
 
-Scenario: Room owner tries to get valid moves after the game started
-  Given player O and player X are in room 'room1'
-  And room 'room1' already has an ongoing game
-  When player Y tries to get valid moves for location '0,0' in room 'room1'
-  Then the action should fail with error 'Cannot get valid moves because player is not in this room'
-
-Scenario: Room owner tries getting valid moves after game started
+Scenario: A player outside the room tries to move
   Given player O and player X are in room 'room1'
   And room 'room1' already has an ongoing game
-  When player O tries to get valid moves for location '0,0' in room 'room1'
-  Then the action should not thrown an exception
+  When player Y tries to play an opening move
+  Then the action should fail with error 'Cannot make move because player is not in this room'
 
-# Scenario: Room owner tries to make a move without starting a game
-#   Given player O and player X are in room 'room1'
-#   When player O tries to get valid moves for location '0,0' in room 'room1'
-#   Then the action should fail with error 'Cannot get valid moves because a game has not started'
-
-# Scenario: Room owner tries to get valid moves after the game started
-#   Given player O and player X are in room 'room1'
-#   And room 'room1' already has an ongoing game
-#   When player Y tries to get valid moves for location '0,0' in room 'room1'
-#   Then the action should fail with error 'Cannot get valid moves because player is not in this room'
-
-# Scenario: Room owner tries getting valid moves after game started
-#   Given player O and player X are in room 'room1'
-#   And room 'room1' already has an ongoing game
-#   When player O tries to get valid moves for location '0,0' in room 'room1'
-#   Then the action should not thrown an exception
+Scenario: The opening board includes all moves for the owner
+  Given player O and player X are in room 'room1'
+  When player O tries to start a game
+  Then the board should include 7 moves for player O

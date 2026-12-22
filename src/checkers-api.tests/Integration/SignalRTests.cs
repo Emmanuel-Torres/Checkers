@@ -127,16 +127,16 @@ public class SignalRTests
         var game = await _host.NextAsync<JsonElement>();
         Assert.That(JsonElement.DeepEquals(game, await winner.NextAsync<JsonElement>()), Is.True);
         Assert.That(game.GetProperty("board")[5][1].GetProperty("ownerId").GetString(), Is.EqualTo(admitted.Player.PlayerId));
-        await loser.RejectAsync("NotInRoom", "GetValidMovesAsync", new Location(5, 1));
+        await loser.RejectMoveAsync("NotInRoom", game, Array.Empty<Move>());
         await loser.CreateAsync();
     }
 
     [Test]
-    public async Task InvalidTurnsDoNotBroadcastAndOnlyTheCallerGetsMoveOptions()
+    public async Task InvalidTurnsDoNotBroadcastAndEachBoardIncludesTheNextPlayersMoves()
     {
         var (host, guest) = await FillRoomAsync();
         var source = new Location(2, 0);
-        await _host.RejectAsync("GameNotStarted", "GetValidMovesAsync", source);
+        await _host.RejectAsync("GameNotStarted", "MakeMoveAsync", new { moves = Array.Empty<Move>() });
         await _host.AcceptAsync("StartGameAsync");
         var initial = await SameGameAsync();
         await _host.RejectAsync("GameInProgress", "StartGameAsync");
@@ -144,15 +144,16 @@ public class SignalRTests
         await _host.RejectMoveAsync("InvalidMove", initial,
             Parser.ParseMoveRequestsFromString("2,2>3,3>4,4").ToArray());
 
-        await _host.AcceptAsync("GetValidMovesAsync", source);
-        var options = await _host.NextAsync<MoveOptions>();
-        Assert.That(options.Source, Is.EqualTo(source));
-        var selected = options.Choices.Single();
+        var options = initial.GetProperty("validMoves").Deserialize<ValidMove[]>(JsonSerializerOptions.Web)!;
+        Assert.That(options, Has.Length.EqualTo(7));
+        Assert.That(options.All(m => m.MoveSequence.First().Source.row == 2), Is.True);
+        var selected = options.Single(m => m.MoveSequence.First().Source == source);
         Assert.That(selected.Destination, Is.EqualTo(new Location(3, 1)));
-        Assert.That(options.GameId, Is.EqualTo(initial.GetProperty("gameId").GetString()));
-        Assert.That(options.Revision, Is.EqualTo(initial.GetProperty("revision").GetInt64()));
-        await _host.AcceptAsync("MakeMoveAsync", new { options.GameId, options.Revision, moves = selected.MoveSequence });
+        await _host.MoveAsync(initial, selected.MoveSequence.ToArray());
         var updated = await SameGameAsync();
+        var replies = updated.GetProperty("validMoves").Deserialize<ValidMove[]>(JsonSerializerOptions.Web)!;
+        Assert.That(replies, Has.Length.EqualTo(7));
+        Assert.That(replies.All(m => m.MoveSequence.First().Source.row == 5), Is.True);
         var board = updated.GetProperty("board");
         Assert.That(board[2][0].ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(board[3][1].GetProperty("ownerId").GetString(), Is.EqualTo(host.Player.PlayerId));
@@ -220,7 +221,7 @@ public class SignalRTests
         Assert.That(await _guest.NextAsync<Ended>(), Is.EqualTo(new Ended(guest.Player.PlayerId, "Kicked")));
         Assert.That((await _host.NextAsync<RoomInfo>()).RoomGuest, Is.Null);
         await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Token);
-        await _guest.RejectAsync("NotInRoom", "GetValidMovesAsync", new Location(5, 1));
+        await _guest.RejectAsync("NotInRoom", "StartGameAsync");
 
         var next = await _guest.JoinAsync(host.Room.RoomId);
         Assert.That((await _host.NextAsync<RoomInfo>()).RoomGuest?.PlayerId, Is.EqualTo(next.Player.PlayerId));
@@ -258,7 +259,7 @@ public class SignalRTests
 
         await _guest.DisconnectAsync();
         Assert.That((await _host.NextAsync<RoomInfo>()).IsPaused, Is.True);
-        await _host.RejectAsync("RoomPaused", "GetValidMovesAsync", new Location(3, 1));
+        await _host.RejectMoveAsync("RoomPaused", before, Array.Empty<Move>());
         _api.Clock.Advance(29);
         _guest = await ConnectAsync("Returning guest");
         await _guest.RejectAsync("SessionExpired", "ResumeSessionAsync", guest.Player.PlayerId);
@@ -339,9 +340,8 @@ public class SignalRTests
         await _host.NextAsync<RoomInfo>();
         await _host.AcceptAsync("StartGameAsync");
         var before = await SameGameAsync();
-        await _host.RejectAsync("InvalidMove", "GetValidMovesAsync", new { row = 2 });
-        await _host.RejectAsync("InvalidMove", "GetValidMovesAsync", new Location(-1, 0));
         var legal = new Move(new(2, 0), new(3, 1));
+        await _host.RejectMoveAsync("InvalidMove", before, new[] { new Move(new(-1, 0), legal.Destination) });
         await _host.RejectAsync("InvalidMove", "MakeMoveAsync", (object?)null);
         await _host.RejectAsync("InvalidMove", "MakeMoveAsync", new { moves = new[] { legal } });
         await _host.RejectMoveAsync("InvalidMove", before, null);
@@ -413,7 +413,10 @@ public class SignalRTests
         for (int i = 0; i < turns.Length; i++)
         {
             var mover = i % 2 == 0 ? _host : _guest;
-            await mover.MoveAsync(current, Parser.ParseMoveRequestsFromString(turns[i]).ToArray());
+            var expected = Parser.ParseMoveRequestsFromString(turns[i]).ToArray();
+            var moves = current.GetProperty("validMoves").Deserialize<ValidMove[]>(JsonSerializerOptions.Web)!;
+            var chosen = moves.Single(m => m.MoveSequence.SequenceEqual(expected));
+            await mover.MoveAsync(current, chosen.MoveSequence.ToArray());
             var game = await SameGameAsync();
             current = game;
             Assert.That(game.GetProperty("gameId").GetString(), Is.EqualTo(id));
@@ -440,6 +443,8 @@ public class SignalRTests
         Assert.That(JsonElement.DeepEquals(initial.GetProperty("board"), rematch.GetProperty("board")), Is.True);
         Assert.That(rematch.GetProperty("isGameOver").GetBoolean(), Is.False);
         Assert.That(rematch.GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(current.GetProperty("validMoves").GetArrayLength(), Is.Zero);
+        Assert.That(JsonElement.DeepEquals(initial.GetProperty("validMoves"), rematch.GetProperty("validMoves")), Is.True);
         Assert.That(rematch.GetProperty("lastMove").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(rematch.GetProperty("roomId").GetString(), Is.EqualTo(guest.Room.RoomId));
         Move[] firstTurn = [new Move(new(2, 0), new(3, 1))];

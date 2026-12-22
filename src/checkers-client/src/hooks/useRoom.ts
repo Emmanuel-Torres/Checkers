@@ -1,11 +1,10 @@
 import { useLanguage } from "../i18n/LanguageProvider";
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { useEffect, useRef, useState } from "react";
-import Location from "../models/game/location";
 import Move from "../models/game/move";
 import { commandMessage } from "../models/helper/commandResult";
-import { command, listen, type Commands, type MoveOptions, type SessionEndReason } from "../models/helper/hub-methods";
-import { acceptGame, acceptRoom, optionsForBoard, PendingSession, type Membership } from "../models/game/gameUpdates";
+import { command, listen, type Commands, type SessionEndReason } from "../models/helper/hub-methods";
+import { acceptGame, acceptRoom, PendingSession, type Membership } from "../models/game/gameUpdates";
 import RoomInfo from "../models/room/roomInfo";
 import GameInfo from "../models/game/gameInfo";
 import Player from "../models/game/player";
@@ -37,7 +36,6 @@ export default function useRoom() {
     const [player, setPlayer] = useState<Player>();
     const [roomInfo, setRoomInfo] = useState<RoomInfo>();
     const [gameInfo, setGameInfo] = useState<GameInfo>();
-    const [moveOptions, setMoveOptions] = useState<MoveOptions>();
 
     function remember(value: string | null) {
         token.current = value;
@@ -60,7 +58,6 @@ export default function useRoom() {
         membership.current = null;
         setError(undefined);
         remember(null);
-        setMoveOptions(undefined);
         setStatus("ready");
 
         // Keep the last position visible until the player exits, even if the hub reconnects.
@@ -98,7 +95,6 @@ export default function useRoom() {
             setPlayer(session.player);
             setRoomInfo(active.room);
             setGameInfo(game);
-            setMoveOptions(undefined);
             setStatus("ready");
         });
         listen(hub, "SendRoomInfoAsync", (room) => {
@@ -108,17 +104,12 @@ export default function useRoom() {
             if (!update) return;
             if (update === "guestChanged") setGameInfo(undefined);
             setRoomInfo(room);
-            setMoveOptions(undefined);
         });
         listen(hub, "SendGameInfoAsync", (game) => {
             if (disposed) return;
             if (pendingSession.current) return pendingSession.current.receiveGame(game);
             if (!acceptGame(membership.current, game)) return;
             setGameInfo(game);
-            setMoveOptions(undefined);
-        });
-        listen(hub, "SendValidMovesAsync", options => {
-            if (!disposed) setMoveOptions(options);
         });
         listen(hub, "SendSessionEndedAsync", (playerId, reason) => {
             if (disposed) return;
@@ -151,7 +142,6 @@ export default function useRoom() {
         hub.onreconnecting(() => {
             if (disposed) return;
             pendingSession.current = undefined;
-            setMoveOptions(undefined);
             setStatus("reconnecting");
         });
         hub.onreconnected(restore);
@@ -189,10 +179,8 @@ export default function useRoom() {
         const sender = membership.current?.playerId;
         const form = method === "CreateRoomAsync" || method === "JoinRoomAsync";
         const key = form ? "roomForm" : method;
-        // A new selection can request moves while the previous lookup is in flight.
-        const track = method !== "GetValidMovesAsync";
-        if (track && pending.current.has(key)) return;
-        if (track) pending.current.add(key);
+        if (pending.current.has(key)) return;
+        pending.current.add(key);
         const joining = form ? new PendingSession() : undefined;
         if (joining) {
             pendingSession.current = joining;
@@ -216,7 +204,6 @@ export default function useRoom() {
                 // A newer broadcast may already have arrived while we waited for the reply.
                 if (acceptGame(membership.current, result.currentGame)) setGameInfo(result.currentGame);
             }
-            if (method === "MakeMoveAsync" || method === "GetValidMovesAsync") setMoveOptions(undefined);
             setError(commandMessage(result.errorCode, t));
         } catch {
             // A lost acknowledgment leaves the outcome unknown. Never replay a command.
@@ -224,25 +211,22 @@ export default function useRoom() {
                 setError(t.unconfirmed);
         } finally {
             if (joining && pendingSession.current === joining) pendingSession.current = undefined;
-            if (track) pending.current.delete(key);
+            pending.current.delete(key);
             if (form) setSubmitting(false);
         }
     };
 
-    // Keep the click handler and displayed choices bound to the same server response.
-    const options = optionsForBoard(gameInfo, moveOptions);
     return {
         error, submitting, clearError: () => setError(undefined),
         status: roomExit ?? status, retry: () => setAttempt(n => n + 1), dismiss,
         player, isRoomOwner: !!player && player.playerId === roomInfo?.roomOwner.playerId,
-        roomInfo, gameInfo, validMoves: options?.choices ?? [],
+        roomInfo, gameInfo,
         createRoom: (name: string) => invoke("CreateRoomAsync", name, null),
         joinRoom: (roomId: string, name: string) => invoke("JoinRoomAsync", roomId, name),
         startGame: () => invoke("StartGameAsync"),
-        getValidMoves: (source: Location) => invoke("GetValidMovesAsync", source),
         makeMove: (moves: Move[]) => {
-            if (!options) return;
-            return invoke("MakeMoveAsync", { gameId: options.gameId, revision: options.revision, moves });
+            if (!gameInfo) return;
+            return invoke("MakeMoveAsync", { gameId: gameInfo.gameId, revision: gameInfo.revision, moves });
         },
         exitGame: () => invoke("LeaveRoomAsync"),
         hasSession,

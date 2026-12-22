@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { captureSquares, center, groupDestinations, menuPosition } from "./capturePaths";
+import { captureSquares, center, indexMoves, menuPosition } from "./capturePaths";
 
 const square = (id: number) => ({ row: Math.floor(id / 8), column: id % 8 });
 function path(...ids: number[]) {
@@ -14,15 +14,24 @@ const loops = [
     path(43, 25, 11, 29, 47, 61, 43),
 ];
 
-it("keeps all routes to each landing and ignores replies for other pieces", () => {
+it("keeps all paths to a landing separate from another piece's routes", () => {
     const short = [path(43, 25, 11), path(43, 29, 11)];
     const moves = [...loops, ...short, path(43, 25), path(29, 11)];
-    const groups = groupDestinations(square(43), moves);
+    const index = indexMoves(moves);
+    const groups = index.get(43)!;
     expect(groups.get(43)).toEqual(loops);
     expect(groups.get(11)).toEqual(short);
     expect(groups.get(25)).toHaveLength(1);
-    expect(groupDestinations(undefined, moves).size).toBe(0);
+    expect(index.get(29)?.get(11)).toEqual([path(29, 11)]);
     expect(captureSquares(loops[2])).toEqual([34, 18, 20, 38, 54, 52]);
+});
+
+it("only enables sources in the current turn, including the corner at index zero", () => {
+    const first = indexMoves([path(0, 9), path(18, 9)]);
+    expect(first.get(0)?.get(9)).toEqual([path(0, 9)]);
+    expect(first.get(18)?.get(9)).toEqual([path(18, 9)]);
+    expect(first.has(9)).toBe(false);
+    expect(indexMoves([]).size).toBe(0);
 });
 
 it.each([true, false])("keeps the picker off the king and the three loops when reversed=%s", reversed => {

@@ -140,7 +140,9 @@ public class RoomConcurrencyTests
         Assert.That(results.Count(success => success), Is.EqualTo(1));
         Assert.That(initial.Board[2][0]?.OwnerId, Is.EqualTo(Host.PlayerId));
         Assert.That(initial.Board[3][1], Is.Null);
-        Assert.That(manager.GetValidMoves(Guest.PlayerId, new Location(5, 1)).Choices, Is.Not.Empty);
+        Assert.That(initial.ValidMoves.All(m => m.MoveSequence.First().Source.row == 2), Is.True);
+        var stale = Assert.Throws<CommandRejectedException>(() => manager.MakeMove(Host.PlayerId, request))!;
+        Assert.That(stale.CurrentGame!.ValidMoves.Any(m => m.MoveSequence.First().Source == new Location(5, 1)), Is.True);
     }
 
     private static bool TryAction(Action action)

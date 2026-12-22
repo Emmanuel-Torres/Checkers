@@ -116,7 +116,7 @@ export default function RoomView() {
     } else {
         view = <GameView closed={closed} reconnecting={reconnecting} roomInfo={roomInfo} gameInfo={gameInfo} player={player}
             isRoomOwner={isRoomOwner} onLeave={requestLeave}
-            validMoves={room.validMoves} getValidMoves={room.getValidMoves} makeMove={room.makeMove} />;
+            makeMove={room.makeMove} />;
     }
 
     const notice: Notice | undefined = confirm ?? screen ?? (room.error ? {

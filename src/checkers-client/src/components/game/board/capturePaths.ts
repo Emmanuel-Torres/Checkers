@@ -4,17 +4,17 @@ import type ValidMove from "../../../models/game/validMove";
 
 export const squareId = ({ row, column }: Location) => row * 8 + column;
 
-export function groupDestinations(source: Location | undefined, moves: ValidMove[]) {
-    const groups = new Map<number, ValidMove[]>();
-    if (!source) return groups;
+export function indexMoves(moves: ValidMove[]) {
+    const bySource = new Map<number, Map<number, ValidMove[]>>();
     for (const move of moves) {
-        const start = move.moveSequence[0]?.source;
-        if (!start || squareId(start) !== squareId(source)) continue;
-        const id = squareId(move.destination);
-        if (!groups.has(id)) groups.set(id, []);
-        groups.get(id)!.push(move);
+        const source = squareId(move.moveSequence[0].source);
+        const destination = squareId(move.destination);
+        if (!bySource.has(source)) bySource.set(source, new Map());
+        const destinations = bySource.get(source)!;
+        if (!destinations.has(destination)) destinations.set(destination, []);
+        destinations.get(destination)!.push(move);
     }
-    return groups;
+    return bySource;
 }
 
 export const isJump = ({ source, destination }: Move) => Math.abs(source.row - destination.row) === 2;

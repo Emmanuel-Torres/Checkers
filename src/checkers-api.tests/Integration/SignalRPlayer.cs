@@ -31,7 +31,6 @@ internal sealed class SignalRPlayer : IAsyncDisposable
         _connection.On<Session>("SendSessionAsync", Enqueue);
         _connection.On<RoomInfo>("SendRoomInfoAsync", Enqueue);
         _connection.On<JsonElement>("SendGameInfoAsync", game => Enqueue(game));
-        _connection.On<MoveOptions>("SendValidMovesAsync", Enqueue);
         _connection.On<string, string>("SendSessionEndedAsync", (id, reason) => Enqueue(new Ended(id, reason)));
         _connection.Closed += error =>
         {

@@ -63,21 +63,6 @@ public class Room
         return new GameInfo(_roomId, _game, GameRevision);
     }
 
-    public MoveOptions GetValidMoves(string playerId, Location source)
-    {
-        if (_game is null)
-        {
-            throw new CommandRejectedException(CommandError.GameNotStarted, "Cannot get valid moves because a game has not started");
-        }
-
-        if (playerId != _roomOwner.PlayerId && playerId != _roomGuest?.PlayerId)
-        {
-            throw new CommandRejectedException(CommandError.NotInRoom, "Cannot get valid moves because player is not in this room");
-        }
-
-        return new MoveOptions(_game.Id, GameRevision, source, _game.GetMoveOptions(playerId, source).ToArray());
-    }
-
     public GameInfo MakeMove(string playerId, MoveRequest request)
     {
         if (_game is null)

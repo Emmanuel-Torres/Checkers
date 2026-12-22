@@ -62,15 +62,6 @@ public class CheckersHub : Hub<ICheckersHub>
     public Task<CommandResult> StartGameAsync() =>
         ExecuteAsync(() => _roomManager.StartGame(Context.ConnectionId), SendGameAsync);
 
-    public Task<CommandResult> GetValidMovesAsync(Location source) =>
-        ExecuteAsync(() =>
-        {
-            if (source is null || source.row is < 0 or > 7 || source.column is < 0 or > 7)
-                throw new CommandRejectedException(CommandError.InvalidMove, "Invalid board position");
-
-            return _roomManager.GetValidMoves(Context.ConnectionId, source);
-        }, Clients.Caller.SendValidMovesAsync);
-
     public Task<CommandResult> MakeMoveAsync(MoveRequest request) =>
         ExecuteAsync(() => _roomManager.MakeMove(Context.ConnectionId, request), SendGameAsync);
 

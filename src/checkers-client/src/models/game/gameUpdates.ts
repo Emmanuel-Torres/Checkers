@@ -1,5 +1,5 @@
 import type GameInfo from "./gameInfo";
-import type { MoveOptions, Session, SessionEndReason } from "../helper/hub-methods";
+import type { Session, SessionEndReason } from "../helper/hub-methods";
 import type RoomInfo from "../room/roomInfo";
 
 export type Membership = { playerId: string; room: RoomInfo; gameRevision: number };
@@ -53,10 +53,4 @@ export class PendingSession {
         if (this.game && acceptGame(active, this.game)) game = this.game;
         return { active, game };
     }
-}
-
-export function optionsForBoard(game: GameInfo | undefined, options: MoveOptions | undefined) {
-    if (!game || !options || game.gameId !== options.gameId || game.revision !== options.revision)
-        return undefined;
-    return options;
 }

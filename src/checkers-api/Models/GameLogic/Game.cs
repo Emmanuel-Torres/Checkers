@@ -14,6 +14,7 @@ public class Game
     private readonly List<List<Piece?>> _board;
     private Player _currentTurn;
     private Player? _winner;
+    private IReadOnlyList<ValidMove>? _moveOptions;
     public Game(string gameId, Player player1, Player player2, List<List<Piece?>>? startingBoard = null, Player? startingPlayer = null)
     {
         _id = gameId;
@@ -47,6 +48,8 @@ public class Game
     public Player CurrentTurn => _currentTurn;
     public Player? Winner => _winner;
     public LastMoveInfo? LastMove { get; private set; }
+    // Reuse one read-only set for game-over detection, broadcasts and reconnects.
+    internal IReadOnlyList<ValidMove> MoveOptions => _moveOptions ??= GetMoveOptions().ToList().AsReadOnly();
     public bool IsGameOver => _winner is not null;
 
     public IEnumerable<ValidMove> GetValidMoves(string playerId, Location source)
@@ -64,7 +67,7 @@ public class Game
     }
 
     // Only collapse choices for display. Validation accepts every legal ordered path.
-    public IEnumerable<ValidMove> GetMoveOptions(string playerId, Location source)
+    private IEnumerable<ValidMove> GetMoveOptions(string playerId, Location source)
     {
         return GetValidMoves(playerId, source).DistinctBy(move =>
         {
@@ -113,7 +116,7 @@ public class Game
 
         ApplyMove(legalMove);
         CycleTurn();
-        if (!CanGameContinue())
+        if (MoveOptions.Count == 0)
             _winner = GetOppositePlayer();
     }
 
@@ -232,19 +235,19 @@ public class Game
         }
     }
 
-    private bool CanGameContinue()
+    private IEnumerable<ValidMove> GetMoveOptions()
     {
         var playerId = _currentTurn.PlayerId;
         for (int row = 0; row < 8; row++)
         {
             for (int column = 0; column < 8; column++)
             {
-                if (_board[row][column]?.OwnerId == playerId &&
-                    GetValidMoves(playerId, new Location(row, column)).Any())
-                    return true;
+                if (_board[row][column]?.OwnerId != playerId) continue;
+                // Deduplicate equivalent paths within each source, never across pieces.
+                foreach (var move in GetMoveOptions(playerId, new Location(row, column)))
+                    yield return move;
             }
         }
-        return false;
     }
 
     private bool IsKingRow(string playerId, int row)
@@ -255,6 +258,7 @@ public class Game
     private void CycleTurn()
     {
         _currentTurn = GetOppositePlayer();
+        _moveOptions = null;
     }
 
     private Player GetOppositePlayer()

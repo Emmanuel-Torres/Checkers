@@ -1,6 +1,7 @@
 import type Piece from "./piece";
 import type Player from "./player";
 import type Move from "./move";
+import type ValidMove from "./validMove";
 
 export interface LastMove {
     readonly moveSequence: Move[];
@@ -14,6 +15,7 @@ export default interface GameInfo {
     readonly isGameOver: boolean;
     readonly nextPlayerTurn: Player;
     readonly board: (Piece | null)[][];
+    readonly validMoves: ValidMove[];
     readonly lastMove?: LastMove | null;
     readonly winner: Player | null;
 }

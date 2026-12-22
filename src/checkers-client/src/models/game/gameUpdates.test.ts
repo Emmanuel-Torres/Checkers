@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { acceptGame, acceptRoom, optionsForBoard, PendingSession } from "./gameUpdates";
+import { acceptGame, acceptRoom, PendingSession } from "./gameUpdates";
 
 it("keeps the newest board across duplicate turns and rematches", () => {
     const player = { playerId: "host", name: "Host" };
@@ -10,14 +10,8 @@ it("keeps the newest board across duplicate turns and rematches", () => {
     const active = { playerId: player.playerId, room, gameRevision: room.revision };
     const first = {
         gameId: "first", roomId: room.roomId, revision: 3,
-        nextPlayerTurn: player, isGameOver: false, winner: null, board: [],
+        nextPlayerTurn: player, isGameOver: false, winner: null, board: [], validMoves: [],
     };
-    const options = { gameId: first.gameId, revision: first.revision, source: { row: 2, column: 0 }, choices: [] };
-    expect(optionsForBoard(first, options)).toBe(options);
-    expect(optionsForBoard({ ...first, revision: 4 }, options)).toBeUndefined();
-    expect(optionsForBoard({ ...first, gameId: "rematch" }, options)).toBeUndefined();
-    expect(optionsForBoard(undefined, options)).toBeUndefined();
-
     expect(acceptGame(active, first)).toBe(true);
     expect(acceptGame(active, first)).toBe(false);
     expect(acceptGame(active, { ...first, gameId: "rematch", revision: 9 })).toBe(true);
@@ -31,7 +25,7 @@ const guest = { playerId: "guest", name: "Guest" };
 const room = { roomId: "ROOM1", roomOwner: host, roomGuest: guest, revision: 6, isPaused: true };
 const game = {
     gameId: "match", roomId: room.roomId, revision: 3, nextPlayerTurn: host,
-    isGameOver: false, winner: null, board: [],
+    isGameOver: false, winner: null, board: [], validMoves: [],
 };
 const session = { token: "guest-token", player: guest, room, game };
 const resumed = { ...room, revision: 7, isPaused: false };

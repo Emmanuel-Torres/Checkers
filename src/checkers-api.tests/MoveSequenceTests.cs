@@ -107,7 +107,7 @@ public class MoveSequenceTests
         var game = Position();
         var start = new Location(5, 3);
         var legal = game.GetValidMoves("A", start).Where(m => m.Destination == start).ToArray();
-        var choices = game.GetMoveOptions("A", start).Where(m => m.Destination == start).ToArray();
+        var choices = new GameInfo("room", game, 1).ValidMoves.Where(m => m.Destination == start).ToArray();
         Assert.That(legal, Has.Length.EqualTo(6));
         Assert.That(choices.Select(m => m.MoveSequence.Count()), Is.EquivalentTo(new[] { 4, 4, 6 }));
 
@@ -127,7 +127,7 @@ public class MoveSequenceTests
     {
         var game = CreateGame((2, 2, "A"), (3, 1, "B"), (3, 3, "B"), (5, 1, "B"), (5, 3, "B"));
         game.Board[5][1]!.KingPiece();
-        Assert.That(game.GetMoveOptions("A", new Location(2, 2))
+        Assert.That(new GameInfo("room", game, 1).ValidMoves
             .Count(m => m.Destination == new Location(6, 2)), Is.EqualTo(2));
         Move[] chosen = [Step(2, 2, 4, 0), Step(4, 0, 6, 2)];
         game.MakeMove("A", chosen);
