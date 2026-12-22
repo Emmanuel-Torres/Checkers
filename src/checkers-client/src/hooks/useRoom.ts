@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/LanguageProvider";
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { useEffect, useRef, useState } from "react";
 import Location from "../models/game/location";
@@ -20,6 +21,7 @@ function readToken() {
 }
 
 export default function useRoom() {
+    const { t } = useLanguage();
     const connection = useRef<HubConnection | null>(null);
     const stopConnection = useRef<() => void>(undefined);
     const token = useRef<string | null>(null);
@@ -215,11 +217,11 @@ export default function useRoom() {
                 if (acceptGame(membership.current, result.currentGame)) setGameInfo(result.currentGame);
             }
             if (method === "MakeMoveAsync" || method === "GetValidMovesAsync") setMoveOptions(undefined);
-            setError(commandMessage(result.errorCode));
+            setError(commandMessage(result.errorCode, t));
         } catch {
             // A lost acknowledgment leaves the outcome unknown. Never replay a command.
             if (hub === connection.current && hub.state === HubConnectionState.Connected)
-                setError(commandMessage());
+                setError(t.unconfirmed);
         } finally {
             if (joining && pendingSession.current === joining) pendingSession.current = undefined;
             if (track) pending.current.delete(key);

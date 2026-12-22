@@ -1,6 +1,8 @@
+import { useLanguage } from "../i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 
 export default function useRoomCode(roomId: string) {
+    const { t } = useLanguage();
     const [feedback, setFeedback] = useState("");
 
     useEffect(() => {
@@ -12,9 +14,9 @@ export default function useRoomCode(roomId: string) {
     async function copyCode() {
         try {
             await navigator.clipboard.writeText(roomId);
-            setFeedback("Code copied!");
+            setFeedback(t.copied);
         } catch {
-            setFeedback("Copy unavailable. Share the code above.");
+            setFeedback(t.copyUnavailable);
         }
     }
 

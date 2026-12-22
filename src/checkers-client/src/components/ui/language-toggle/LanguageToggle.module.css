@@ -1,0 +1,33 @@
+.toggle {
+  position: absolute;
+  top: 0.875rem;
+  right: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 0.625rem;
+  border: 0;
+  background: transparent;
+  color: var(--lavender);
+}
+
+.toggle::before {
+  content: "";
+  width: 2.25rem;
+  height: 2.25rem;
+  background: currentColor;
+  mask: url("../../../assets/chevron-down.svg") center / contain no-repeat;
+}
+
+.toggle:hover, .toggle:focus-visible {
+  color: var(--orchid);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--orchid);
+}
+
+.toggle:active {
+  transform: translateY(2px);
+}

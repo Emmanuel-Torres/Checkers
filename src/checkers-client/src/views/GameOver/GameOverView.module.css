@@ -22,7 +22,7 @@
 }
 
 .result h1, .name, .action button {
-  font: 400 12cqw/1.25 'Press Start 2P', monospace;
+  font: 400 12cqw/1.25 var(--display-font);
   -webkit-text-stroke: 0.09em;
 }
 
@@ -34,6 +34,7 @@
 
 .name {
   font-size: 8cqw;
+  line-height: 1.55;
   margin-bottom: 3cqw;
   overflow-wrap: anywhere;
 }
@@ -54,6 +55,14 @@
   box-shadow: 0 0 0 4px var(--ink), 6px 6px 0 4px var(--violet);
   text-transform: uppercase;
   font-size: 8cqw;
+}
+
+.result h1:lang(es) {
+  font-size: 10.5cqw;
+}
+
+.action button:lang(es) {
+  font-size: 6.4cqw;
 }
 
 .action button:hover, .action button:focus-visible {

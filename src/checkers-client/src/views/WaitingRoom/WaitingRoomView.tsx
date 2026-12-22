@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageProvider";
 import WaitingDots from "../../components/ui/waiting-dots/WaitingDots";
 import useRoomCode from "../../hooks/useRoomCode";
 import LeaveRoomButton from "../../components/room/leave-room/LeaveRoomButton";
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, onLeave }: Props) {
+    const { t } = useLanguage();
     const { roomId, roomOwner, roomGuest } = roomInfo;
     const { feedback, copyCode } = useRoomCode(roomId);
 
@@ -23,37 +25,37 @@ export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, on
         <main className={styles.container}>
             <LeaveRoomButton onLeave={onLeave} />
             <div className={styles.content}>
-                <h1>Waiting Room</h1>
+                <h1>{t.waitingRoom}</h1>
                 <div className={styles.players}>
                     <div>
                         <div className={styles.host}>
                             <img src={host} alt="" draggable={false} />
                         </div>
                         <strong>{roomOwner.name}</strong>
-                        Host
+                        {t.host}
                     </div>
                     <span className={styles.vs}>VS</span>
                     <div aria-live="polite">
                         <img className={roomGuest ? styles.guest : styles.waiting}
                             src={roomGuest ? guest : waiting} alt="" draggable={false} />
-                        <strong>{roomGuest?.name ?? <>Waiting<WaitingDots /></>}</strong>
-                        Guest
+                        <strong>{roomGuest?.name ?? <>{t.waiting}<WaitingDots /></>}</strong>
+                        {t.guest}
                     </div>
                 </div>
                 <div className={styles.action}>
                     {!isRoomOwner ? (
-                        <p role="status">Waiting for the host to start<WaitingDots /></p>
+                        <p role="status">{t.waitingToStart}<WaitingDots /></p>
                     ) : roomGuest ? (
-                        <button className={styles.start} onClick={onStartGame}>Start Game</button>
+                        <button className={styles.start} onClick={onStartGame}>{t.startGame}</button>
                     ) : (
                         <>
-                            Room code
-                            <button className={styles.code} onClick={copyCode} aria-label={`Copy room code ${roomId}`}>
+                            {t.roomCode}
+                            <button className={styles.code} onClick={copyCode} aria-label={t.copyCode(roomId)}>
                                 {roomId}
                                 <img src={copy} alt="" draggable={false} />
                             </button>
                             <div className={styles.hint} role="status">
-                                {feedback || "Tap to copy and send to a friend"}
+                                {feedback || t.copyHint}
                             </div>
                         </>
                     )}
