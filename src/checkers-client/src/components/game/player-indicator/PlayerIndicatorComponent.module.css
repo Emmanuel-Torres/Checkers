@@ -9,7 +9,7 @@
   text-transform: uppercase;
 }
 
-.row img {
+.row :is(img, svg) {
   flex: none;
   width: min(9cqw, 2.5rem);
 }

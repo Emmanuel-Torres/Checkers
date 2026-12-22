@@ -1,4 +1,3 @@
-import "@fontsource/pixelify-sans/latin-600.css";
 import "@fontsource/press-start-2p/latin-400.css";
 import 'bootstrap/dist/css/bootstrap.css';
 import React from 'react';

@@ -4,3 +4,7 @@
   image-rendering: pixelated;
   pointer-events: none;
 }
+
+[data-captured=true] > .piece {
+  opacity: .35;
+}

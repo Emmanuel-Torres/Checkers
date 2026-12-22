@@ -30,17 +30,15 @@ export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, on
                 <div className={styles.players}>
                     <div>
                         <div className={styles.host}>
-                            <img src={host} alt="" draggable={false} />
+                            <img src={host} alt={t.host} draggable={false} />
                         </div>
                         <strong>{roomOwner.name}</strong>
-                        {t.host}
                     </div>
                     <span className={styles.vs}>VS</span>
                     <div aria-live="polite">
                         <img className={roomGuest ? styles.guest : styles.waiting}
-                            src={roomGuest ? guest : waiting} alt="" draggable={false} />
+                            src={roomGuest ? guest : waiting} alt={t.guest} draggable={false} />
                         <strong>{roomGuest?.name ?? <>{t.waiting}<WaitingDots /></>}</strong>
-                        {t.guest}
                     </div>
                 </div>
                 <div className={styles.action}>
@@ -50,7 +48,6 @@ export default function WaitingRoomView({ roomInfo, isRoomOwner, onStartGame, on
                         <button className={styles.start} onClick={onStartGame}>{t.startGame}</button>
                     ) : (
                         <>
-                            {t.roomCode}
                             <div className={styles.invite}>
                                 <button className={styles.code} onClick={copyCode} aria-label={t.copyCode(roomId)}>
                                     {roomId}

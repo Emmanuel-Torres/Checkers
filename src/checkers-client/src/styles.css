@@ -1,3 +1,11 @@
+/* Pixelify Sans with a custom lowercase e. See scripts/build-pixelify.py. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  src: url('/src/assets/checkers-pixel.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
 /* Full-height Spanish capitals. See scripts/build-accents.py. */
 @font-face {
   font-family: 'Checkers Accents';

@@ -3,7 +3,7 @@ import type { en } from "./en";
 export const es: typeof en = {
     description: "Juega a las damas en línea con tus amigos.",
     switchLanguage: "Español. Cambiar a inglés",
-    tagline: "Demuéstrales a tus amigos quién manda.",
+    tagline: "Dale clase a tus amigos",
     play: "Jugar",
     resources: "Recursos",
     portfolio: "Portafolio",

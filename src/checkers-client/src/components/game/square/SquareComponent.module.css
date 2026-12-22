@@ -25,7 +25,6 @@
 }
 
 .square { position: relative; }
-.square[data-captured=true] img { opacity: .35; }
 .return {
   position: absolute;
   left: -6%;
