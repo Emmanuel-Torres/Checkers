@@ -1,10 +1,11 @@
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import styles from "./RoomView.module.css";
 import logo from "../../assets/checkers-online.svg";
 import WaitingDots from "../../components/ui/waiting-dots/WaitingDots";
 import useRoom from "../../hooks/useRoom";
+import { invitationCode } from "../../models/room/invitation";
 import GameOverView from "../GameOver/GameOverView";
 import GameView from "../Game/GameView";
 import JoinView from "../Join/JoinView";
@@ -23,8 +24,18 @@ type Notice = {
 export default function RoomView() {
     const { t } = useLanguage();
     const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const initialCode = invitationCode(params);
     const room = useRoom();
     const { roomInfo, gameInfo, player, isRoomOwner, startGame, exitGame } = room;
+
+    // Once seated, leaving the room should return to a blank form.
+    useEffect(() => {
+        if (!roomInfo || !params.has("code")) return;
+        const next = new URLSearchParams(params);
+        next.delete("code");
+        setParams(next, { replace: true });
+    }, [roomInfo, params, setParams]);
 
     const [leaveMode, setLeaveMode] = useState<"connected" | "recovering">();
     const requestLeave = () => setLeaveMode("connected");
@@ -93,7 +104,7 @@ export default function RoomView() {
 
     let view;
     if (!roomInfo) {
-        view = <JoinView onCreateRoom={room.createRoom} onJoinRoom={room.joinRoom}
+        view = <JoinView key={initialCode} initialCode={initialCode} onCreateRoom={room.createRoom} onJoinRoom={room.joinRoom}
             submitting={room.submitting} />;
     } else if (!gameInfo || !player) {
         view = <WaitingRoomView roomInfo={roomInfo} isRoomOwner={isRoomOwner}

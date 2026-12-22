@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 23" shape-rendering="crispEdges">
+  <path id="dot" d="M15 0h5v1h1v5h-1v1h-5V6h-1V1h1Z"/>
+  <use href="#dot" x="-13" y="8"/>
+  <use href="#dot" y="16"/>
+  <path id="link" d="M7 8h2V7h2V6h2V5h2v2h-2v1h-2v1H9v1H7Z"/>
+  <use href="#link" transform="translate(0 23) scale(1 -1)"/>
+</svg>

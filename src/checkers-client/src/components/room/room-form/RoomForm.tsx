@@ -11,15 +11,16 @@ function limitName(value: string) {
 
 type Props = {
     mode: "Create" | "Join";
+    initialCode: string;
     submitting: boolean;
     onJoinRoom: (roomId: string, name: string) => void;
     onCreateRoom: (name: string) => void;
 };
 
-const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, submitting }) => {
+const RoomForm: FC<Props> = ({ mode, initialCode, onJoinRoom, onCreateRoom, submitting }) => {
     const { t } = useLanguage();
     const [name, setName] = useState("");
-    const [code, setCode] = useState("");
+    const [code, setCode] = useState(initialCode);
     const [nameTouched, setNameTouched] = useState(false);
     const [codeTouched, setCodeTouched] = useState(false);
     const joining = mode === "Join";

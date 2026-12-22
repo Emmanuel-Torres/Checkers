@@ -84,12 +84,13 @@
 
 /* Reserve the code label and copy hint even after the guest arrives. */
 .action {
+  --button-size: 20cqw;
   display: grid;
-  grid-template-rows: 1.5rem 19cqw 2.5rem;
-  row-gap: 1.25rem;
+  grid-template-rows: 1.5rem var(--button-size) 2.5rem;
+  row-gap: 1.75rem;
 }
 
-.action > button, .action p {
+.action > button, .action p, .invite {
   grid-row: 2;
 }
 
@@ -104,20 +105,35 @@
   align-items: center;
   justify-content: center;
   width: 85%;
-  min-height: 19cqw;
+  min-height: var(--button-size);
   margin: 0 auto;
   background: var(--orchid);
   color: var(--ink);
   box-shadow: 0 0 0 4px var(--ink), 6px 6px 0 4px var(--violet);
-  font-size: 10cqw;
-  letter-spacing: 0.065em;
   padding-top: 0.1em;
 }
 
+.invite {
+  display: grid;
+  grid-template-columns: 1fr var(--button-size);
+  gap: max(1.125rem, 5cqw);
+  width: 95%;
+  margin: 0 auto;
+}
+
+.invite button {
+  width: 100%;
+  font-size: 8.5cqw;
+  letter-spacing: 0.04em;
+}
+
 .code img {
-  width: 12cqw;
-  margin-left: 6cqw;
-  image-rendering: pixelated;
+  width: 10.5cqw;
+  margin-left: 3.5cqw;
+}
+
+.share img {
+  width: 14.5cqw;
 }
 
 .content button:hover, .content button:focus-visible {
@@ -136,6 +152,10 @@
 
 .hint {
   grid-row: 3;
+  font-size: 5.25cqw;
+}
+
+.hint:lang(es) {
   font-size: max(0.875rem, 4.65cqw);
 }
 

@@ -27,7 +27,10 @@ export const en = {
     waitingToStart: "Waiting for the host to start",
     startGame: "Start Game",
     copyCode: (code: string) => `Copy room code ${code}`,
-    copyHint: "Tap to copy and send to a friend",
+    shareLink: "Share room link",
+    copyHint: "Copy the code or share a link",
+    linkCopied: "Room link copied!",
+    shareUnavailable: "Link unavailable. Share the code above.",
     copied: "Code copied!",
     copyUnavailable: "Copy unavailable. Share the code above.",
 

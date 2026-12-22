@@ -1,5 +1,6 @@
 import { useLanguage } from "../i18n/LanguageProvider";
 import { useEffect, useState } from "react";
+import { shareInvitation } from "../models/room/invitation";
 
 export default function useRoomCode(roomId: string) {
     const { t } = useLanguage();
@@ -20,5 +21,12 @@ export default function useRoomCode(roomId: string) {
         }
     }
 
-    return { feedback, copyCode };
+    async function shareLink() {
+        setFeedback("");
+        const result = await shareInvitation(roomId, window.location.origin);
+        if (result === "copied") setFeedback(t.linkCopied);
+        if (result === "unavailable") setFeedback(t.shareUnavailable);
+    }
+
+    return { feedback, copyCode, shareLink };
 }

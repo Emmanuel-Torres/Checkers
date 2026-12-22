@@ -29,7 +29,10 @@ export const es: typeof en = {
     waitingToStart: "Esperando a que el anfitrión inicie la partida",
     startGame: "Iniciar partida",
     copyCode: code => `Copiar código de sala ${code}`,
-    copyHint: "Toca para copiar y enviar a un amigo",
+    shareLink: "Compartir enlace de la sala",
+    copyHint: "Copia el código o comparte un enlace",
+    linkCopied: "¡Enlace de la sala copiado!",
+    shareUnavailable: "Enlace no disponible. Usa el código de arriba.",
     copied: "¡Código copiado!",
     copyUnavailable: "No se pudo copiar. Comparte el código de arriba.",
 
