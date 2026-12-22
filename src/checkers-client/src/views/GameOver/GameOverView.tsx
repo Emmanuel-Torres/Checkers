@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageProvider";
 import trophy from "../../assets/game/trophy.png";
 import brokenCrown from "../../assets/game/broken-crown.png";
 import LeaveRoomButton from "../../components/room/leave-room/LeaveRoomButton";
@@ -13,19 +14,20 @@ type Props = {
 };
 
 export default function GameOverView({ won, name, isRoomOwner, onPlayAgain, onLeave }: Props) {
+    const { t } = useLanguage();
     return (
         <main className={styles.container}>
             <LeaveRoomButton onLeave={onLeave} />
             <div className={styles.result}>
                 <img className={won ? styles.trophy : undefined}
                     src={won ? trophy : brokenCrown} draggable={false} alt="" />
-                <h1>{won ? "You win!" : "You lose"}</h1>
+                <h1>{won ? t.win : t.lose}</h1>
                 <div className={styles.name}>{name}</div>
-                {isRoomOwner ? "Host" : "Guest"}
+                {isRoomOwner ? t.host : t.guest}
                 <div className={styles.action}>
                     {isRoomOwner
-                        ? <button onClick={onPlayAgain}>Play again</button>
-                        : <span role="status">Waiting for host<WaitingDots /></span>}
+                        ? <button onClick={onPlayAgain}>{t.playAgain}</button>
+                        : <span role="status">{t.waitingForHost}<WaitingDots /></span>}
                 </div>
             </div>
         </main>

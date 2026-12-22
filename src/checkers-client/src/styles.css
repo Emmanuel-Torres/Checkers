@@ -1,4 +1,13 @@
+/* Full-height Spanish capitals. See scripts/build-accents.py. */
+@font-face {
+  font-family: 'Checkers Accents';
+  src: url('./assets/checkers-accents.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+00C1, U+00C9, U+00CD, U+00D1, U+00D3, U+00DA, U+00DC;
+}
+
 :root {
+  --display-font: 'Checkers Accents', 'Press Start 2P', monospace;
   --ink: #000;
   --lavender: #e9dbff;
   --orchid: #b76bff;

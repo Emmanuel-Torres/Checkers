@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageProvider";
 import type { ComponentProps } from "react";
 import BoardComponent from "../../components/game/board/BoardComponent";
 import PlayerIndicatorComponent from "../../components/game/player-indicator/PlayerIndicatorComponent";
@@ -19,6 +20,7 @@ type Props = Pick<ComponentProps<typeof BoardComponent>, "validMoves" | "getVali
 
 export default function GameView({ roomInfo, gameInfo, player, isRoomOwner,
     closed, reconnecting, onLeave, validMoves, getValidMoves, makeMove }: Props) {
+    const { t } = useLanguage();
     const opponent = isRoomOwner ? roomInfo.roomGuest : roomInfo.roomOwner;
     const { board } = gameInfo;
     const opponentReconnecting = !closed && !reconnecting && roomInfo.isPaused;
@@ -28,7 +30,7 @@ export default function GameView({ roomInfo, gameInfo, player, isRoomOwner,
         <main className={styles.container}>
             <LeaveRoomButton onLeave={onLeave} />
             <div className={styles.game}>
-                <PlayerIndicatorComponent name={opponent?.name ?? "Opponent"} local={false} host={!isRoomOwner}
+                <PlayerIndicatorComponent name={opponent?.name ?? t.opponent} local={false} host={!isRoomOwner}
                     reconnecting={opponentReconnecting} active={!!turn && turn === opponent?.playerId} />
                 <BoardComponent key={gameInfo.gameId + ":" + gameInfo.revision + ":" + turn} currentTurnId={turn}
                     hostId={roomInfo.roomOwner.playerId} yourId={player.playerId} board={board} isReversed={isRoomOwner}

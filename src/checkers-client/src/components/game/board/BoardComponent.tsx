@@ -1,3 +1,4 @@
+import { useLanguage } from "../../../i18n/LanguageProvider";
 import { FC, useState } from "react";
 import SquareComponent from "../square/SquareComponent";
 import styles from "./BoardComponent.module.css";
@@ -22,6 +23,7 @@ type Props = {
 }
 
 const BoardComponent: FC<Props> = (props) => {
+    const { t } = useLanguage();
     const [source, setSource] = useState<Location>();
     const [picker, setPicker] = useState<{ choices: ValidMove[]; preview?: ValidMove }>();
     const groups = groupDestinations(source, props.validMoves);
@@ -38,7 +40,7 @@ const BoardComponent: FC<Props> = (props) => {
     const order = Array.from({ length: 8 }, (_, i) => props.isReversed ? 7 - i : i);
 
     return (
-        <div className={styles.board} role="group" aria-label="Checkers board">
+        <div className={styles.board} role="group" aria-label={t.board}>
             <div className={styles.grid}>
                 {order.flatMap(row => order.map(column => {
                     const piece = props.board[row][column];

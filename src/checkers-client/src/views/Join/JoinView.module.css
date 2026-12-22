@@ -34,10 +34,17 @@
   margin: 0 -1rem 1.75rem;
   text-align: center;
   text-transform: uppercase;
-  font: 400 clamp(1.25rem, 7.2vw, 1.75rem)/1.3 'Press Start 2P', monospace;
+  font: 400 clamp(1.25rem, 7.2vw, 1.75rem)/1.3 var(--display-font);
   transform: scaleY(1.25);
   -webkit-text-stroke: 0.11em;
   text-shadow: 0 0.18em var(--violet);
+}
+
+.content h1:lang(es) {
+  margin-inline: -1.625rem;
+  font-size: min(6.6vw, 1.53rem);
+  -webkit-text-stroke: 0.075em;
+  transform: scaleY(1.4);
 }
 
 .modes {
@@ -53,7 +60,7 @@
   background: transparent;
   color: inherit;
   text-transform: uppercase;
-  font: 400 1rem/1.2 'Press Start 2P', monospace;
+  font: 400 1rem/1.2 var(--display-font);
   -webkit-text-stroke: 0.05em;
 }
 

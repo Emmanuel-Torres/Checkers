@@ -1,9 +1,10 @@
 .container {
+  position: relative;
   display: flex;
   height: 100vh;
   height: 100dvh;
   overflow: auto;
-  padding: 2rem 1rem 1rem;
+  padding: 4rem 1rem 3rem;
   background: var(--ink);
   color: var(--lavender);
   text-align: center;
@@ -53,7 +54,7 @@
   color: var(--ink);
   background: var(--orchid);
   box-shadow: 0 0 0 4px var(--ink), 8px 8px 0 4px var(--violet);
-  font: 400 clamp(1.75rem, 9.75vw, 2.375rem) / 1 'Press Start 2P', monospace;
+  font: 400 clamp(1.75rem, 9.75vw, 2.375rem) / 1 var(--display-font);
   -webkit-text-stroke: 0.05em;
   text-transform: uppercase;
 }
@@ -99,7 +100,7 @@
 
 @media (max-height: 500px) {
   .container {
-    padding-block: 1rem 0.5rem;
+    padding-block: 4rem 0.5rem;
   }
 
   .content img {

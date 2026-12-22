@@ -1,3 +1,4 @@
+import { useLanguage } from "../../../i18n/LanguageProvider";
 import { FC, FormEvent, useState } from "react";
 import styles from "./RoomForm.module.css";
 
@@ -16,6 +17,7 @@ type Props = {
 };
 
 const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, submitting }) => {
+    const { t } = useLanguage();
     const [name, setName] = useState("");
     const [code, setCode] = useState("");
     const [nameTouched, setNameTouched] = useState(false);
@@ -37,17 +39,17 @@ const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, submitting }) => 
     return (
         <form className={styles.form} onSubmit={submit} aria-busy={submitting} noValidate>
             <div>
-                <label htmlFor="name">Your name</label>
-                <input id="name" value={name} maxLength={maxNameLength} readOnly={submitting} autoComplete="nickname" placeholder="e.g. Sally"
+                <label htmlFor="name">{t.yourName}</label>
+                <input id="name" value={name} maxLength={maxNameLength} readOnly={submitting} autoComplete="nickname" placeholder={t.nameExample}
                     required aria-invalid={nameTouched && invalidName} aria-describedby="name-error"
                     onChange={event => setName(limitName(event.target.value))} onBlur={() => setNameTouched(true)} />
                 <div id="name-error" role="alert">
-                    {nameTouched && invalidName && "Enter your name."}
+                    {nameTouched && invalidName && t.enterName}
                 </div>
             </div>
             <div className={styles.details}>
                 <div className={joining ? undefined : styles.hidden}>
-                    <label htmlFor="room-code">Room code</label>
+                    <label htmlFor="room-code">{t.roomCode}</label>
                     <div className={styles.code}>
                         {Array.from({ length: 5 }, (_, i) => <span key={i} aria-hidden="true" />)}
                         <input id="room-code" value={code} placeholder="AB123" autoComplete="off"
@@ -57,12 +59,12 @@ const RoomForm: FC<Props> = ({ mode, onJoinRoom, onCreateRoom, submitting }) => 
                             onBlur={() => setCodeTouched(true)} />
                     </div>
                     <div id="code-error" role="alert">
-                        {codeTouched && invalidCode && "Enter all 5 characters."}
+                        {codeTouched && invalidCode && t.enterCode}
                     </div>
                 </div>
-                {!joining && <p>You’ll get a code to share with a friend.</p>}
+                {!joining && <p>{t.shareCode}</p>}
             </div>
-            <button type="submit" disabled={submitting}>{mode} Room</button>
+            <button type="submit" disabled={submitting}>{joining ? t.joinRoom : t.createRoom}</button>
         </form>
     );
 };

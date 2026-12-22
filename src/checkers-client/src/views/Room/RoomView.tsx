@@ -1,3 +1,4 @@
+import { useLanguage } from "../../i18n/LanguageProvider";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import styles from "./RoomView.module.css";
@@ -8,8 +9,6 @@ import GameOverView from "../GameOver/GameOverView";
 import GameView from "../Game/GameView";
 import JoinView from "../Join/JoinView";
 import WaitingRoomView from "../WaitingRoom/WaitingRoomView";
-
-const leaveRoomLabel = "Leave room";
 
 type Notice = {
     title: string;
@@ -22,6 +21,7 @@ type Notice = {
 };
 
 export default function RoomView() {
+    const { t } = useLanguage();
     const navigate = useNavigate();
     const room = useRoom();
     const { roomInfo, gameInfo, player, isRoomOwner, startGame, exitGame } = room;
@@ -42,17 +42,17 @@ export default function RoomView() {
 
     const confirmingLeave = recovering ? leaveMode === "recovering" : canLeave && leaveMode === "connected";
     const confirm: Notice | undefined = confirmingLeave ? {
-        title: "Leave room?",
+        title: t.confirmLeave,
         message: recovering
-            ? "You won’t be able to reconnect to this room."
+            ? t.noReconnect
             : gameInfo && !gameInfo.winner
-                ? "Leaving ends the game for both players."
-                : "Are you sure you want to leave this room?",
-        label: "Cancel",
+                ? t.endsGame
+                : t.leavePrompt,
+        label: t.cancel,
         action: cancelLeave,
         onCancel: cancelLeave,
         secondary: {
-            label: "Leave",
+            label: t.leave,
             action: () => {
                 cancelLeave();
                 if (recovering) {
@@ -65,14 +65,14 @@ export default function RoomView() {
         },
     } : undefined;
 
-    const leave = recovering ? { label: leaveRoomLabel, action: () => setLeaveMode("recovering") } : undefined;
+    const leave = recovering ? { label: t.leaveRoom, action: () => setLeaveMode("recovering") } : undefined;
     const screens = {
-        connecting: { title: "Connecting", message: "Joining the server", loading: true },
-        reconnecting: { title: "Reconnecting", message: "Trying to restore your connection", loading: true, ...leave },
-        offline: { title: "Offline", message: "Check your connection and try again.", label: "Retry", action: room.retry, secondary: leave },
-        expired: { title: "Room closed", message: "Your previous session is no longer available.", label: leaveRoomLabel, action: room.dismiss },
-        kicked: { title: "Removed", message: "The host removed you from the room.", label: "Continue", action: room.dismiss },
-        ended: { title: "Room closed", message: "Your opponent left or lost connection.", label: leaveRoomLabel, action: room.dismiss },
+        connecting: { title: t.connecting, message: t.joiningServer, loading: true },
+        reconnecting: { title: t.reconnecting, message: t.restoringConnection, loading: true, ...leave },
+        offline: { title: t.offline, message: t.checkConnection, label: t.retry, action: room.retry, secondary: leave },
+        expired: { title: t.closed, message: t.expired, label: t.leaveRoom, action: room.dismiss },
+        kicked: { title: t.removed, message: t.kicked, label: t.continue, action: room.dismiss },
+        ended: { title: t.closed, message: t.opponentLeft, label: t.leaveRoom, action: room.dismiss },
     };
     const screen: Notice | undefined = room.status === "ready" ? undefined : screens[room.status];
 
@@ -109,15 +109,15 @@ export default function RoomView() {
     }
 
     const notice: Notice | undefined = confirm ?? screen ?? (room.error ? {
-        title: "Error",
+        title: t.error,
         message: room.error,
-        label: "OK",
+        label: t.ok,
         action: room.clearError,
         onCancel: room.clearError,
     } : roomInfo?.isPaused ? {
-        title: "Room paused",
-        message: "Waiting up to 30 seconds for your opponent to reconnect.",
-        label: leaveRoomLabel,
+        title: t.paused,
+        message: t.waitingToReconnect,
+        label: t.leaveRoom,
         action: exitGame,
     } : undefined);
 

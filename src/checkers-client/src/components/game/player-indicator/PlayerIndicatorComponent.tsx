@@ -1,3 +1,4 @@
+import { useLanguage } from "../../../i18n/LanguageProvider";
 import { useId } from "react";
 import PieceComponent from "../piece/PieceComponent";
 import styles from "./PlayerIndicatorComponent.module.css";
@@ -11,8 +12,9 @@ type Props = {
 };
 
 export default function PlayerIndicatorComponent({ name, local, host, active, reconnecting }: Props) {
+    const { t } = useLanguage();
     const id = useId();
-    const turn = local ? "Your turn" : "Their turn";
+    const turn = local ? t.yourTurn : t.theirTurn;
 
     return (
         <div className={styles.row}>
@@ -21,7 +23,7 @@ export default function PlayerIndicatorComponent({ name, local, host, active, re
             <button id={id} popover="auto" popoverTarget={id} popoverTargetAction="hide"
                 className={styles.fullName}>{name}</button>
             {reconnecting ? (
-                <span role="status" aria-label="Reconnecting" className={styles.loader}>
+                <span role="status" aria-label={t.reconnecting} className={styles.loader}>
                     <span /><span /><span />
                 </span>
             ) : (
