@@ -10,9 +10,10 @@ has 30 seconds to reclaim their seat while the same server is running.
 ## Moving and capturing
 
 On your turn, your pieces that cannot move are dimmed. Select a bright
-piece to see its destinations. If any piece can capture, you must capture. Choose
-any complete jump sequence, even if another takes more pieces. A piece
-that becomes a king ends its turn immediately.
+piece to see its destinations. If any piece can capture, you must capture at
+least one piece. Select the first landing square to stop after one jump, or
+choose a later landing square to capture more pieces with the same piece.
+Becoming a king ends the turn immediately.
 
 ## How it works
 

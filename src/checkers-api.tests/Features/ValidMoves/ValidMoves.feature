@@ -225,6 +225,7 @@ Scenario: Player X requests the valid moves for a regular piece with 1 double ju
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence    |
+  | 5,5         | 7,7 > 5,5       |
   | 3,3         | 7,7 > 5,5 > 3,3 |
 
 Scenario: Player X requests the valid moves for a regular piece with 1 linear triple jump attack available
@@ -242,6 +243,8 @@ Scenario: Player X requests the valid moves for a regular piece with 1 linear tr
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
+  | 5,5         | 7,7 > 5,5             |
+  | 3,3         | 7,7 > 5,5 > 3,3       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
 
 Scenario: Player X requests the valid moves for a regular piece with 1 triple jump and 1 double jump
@@ -259,6 +262,8 @@ Scenario: Player X requests the valid moves for a regular piece with 1 triple ju
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
+  | 5,5         | 7,7 > 5,5             |
+  | 3,3         | 7,7 > 5,5 > 3,3       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
   | 3,7         | 7,7 > 5,5 > 3,7       |
 
@@ -277,6 +282,9 @@ Scenario: Player X requests the valid moves for a regular piece with Y looking a
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence          |
+  | 5,5         | 7,7 > 5,5             |
+  | 3,3         | 7,7 > 5,5 > 3,3       |
+  | 3,7         | 7,7 > 5,5 > 3,7       |
   | 1,1         | 7,7 > 5,5 > 3,3 > 1,1 |
   | 1,5         | 7,7 > 5,5 > 3,7 > 1,5 |
 
@@ -312,6 +320,7 @@ Scenario: Player X requests the valid moves for a king piece with 1 double jump 
   When player X requests the valid moves for location '7,7'
   Then the following moves should be available
   | Destination | MoveSequence    |
+  | 5,5         | 7,7 > 5,5       |
   | 3,3         | 7,7 > 5,5 > 3,3 |
 
 Scenario: A jump that crowns a regular piece ends the turn
@@ -331,7 +340,7 @@ Scenario: A jump that crowns a regular piece ends the turn
   | Destination | MoveSequence          |
   | 0,2         | 2,0 > 0,2             |
 
-Scenario: A king must finish its four jumps in either direction
+Scenario: A king can stop after any jump in either direction
   Given the following board with players O and X and player X is moving
   """
       |   |   |   |   |    |   |   .
@@ -346,7 +355,13 @@ Scenario: A king must finish its four jumps in either direction
   When player X requests the valid moves for location '7,5'
   Then the following moves should be available
   | Destination | MoveSequence                |
+  | 5,7         | 7,5 > 5,7                   |
+  | 3,5         | 7,5 > 5,7 > 3,5             |
+  | 5,3         | 7,5 > 5,7 > 3,5 > 5,3       |
   | 7,5         | 7,5 > 5,7 > 3,5 > 5,3 > 7,5 |
+  | 5,3         | 7,5 > 5,3                   |
+  | 3,5         | 7,5 > 5,3 > 3,5             |
+  | 5,7         | 7,5 > 5,3 > 3,5 > 5,7       |
   | 7,5         | 7,5 > 5,3 > 3,5 > 5,7 > 7,5 |
 
 # NOTE: I tried doing this by hand, but im going to trust that this works lol.

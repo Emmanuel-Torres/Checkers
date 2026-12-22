@@ -61,14 +61,18 @@ public class MoveSequenceTests
     }
 
     [Test]
-    public void EitherCompleteCaptureIsLegalEvenWhenOneTakesMorePieces()
+    public void PlayerCanStopAfterOneJumpEvenWhenAnotherJumpIsAvailable()
     {
         var game = CreateGame((2, 0, "A"), (2, 4, "A"), (3, 1, "B"), (5, 3, "B"), (3, 5, "B"));
         var choices = new GameInfo("room", game, 1).ValidMoves;
-        Assert.That(choices.Select(move => move.MoveSequence.Count()), Is.EquivalentTo(new[] { 1, 2 }));
+        Assert.That(choices.Select(move => move.MoveSequence.Count()), Is.EquivalentTo(new[] { 1, 1, 2 }));
 
-        AssertRejected(game, Step(2, 0, 4, 2));
-        game.MakeMove("A", [Step(2, 4, 4, 6)]);
+        var firstJump = Step(2, 0, 4, 2);
+        Assert.That(choices.Any(move => move.MoveSequence.SequenceEqual([firstJump])), Is.True);
+        game.MakeMove("A", [firstJump]);
+        Assert.That(game.Board[4][2]?.OwnerId, Is.EqualTo("A"));
+        Assert.That(game.Board[3][1], Is.Null);
+        Assert.That(game.Board[5][3]?.OwnerId, Is.EqualTo("B"));
         Assert.That(game.CurrentTurn.PlayerId, Is.EqualTo("B"));
         Assert.That(game.LastMove!.CapturedPieces, Has.Count.EqualTo(1));
     }
@@ -135,9 +139,8 @@ public class MoveSequenceTests
         var start = new Location(5, 3);
         var legal = game.GetValidMoves("A", start).ToArray();
         var choices = new GameInfo("room", game, 1).ValidMoves.ToArray();
-        Assert.That(legal, Has.Length.EqualTo(6));
-        Assert.That(choices, Has.Length.EqualTo(1));
-        Assert.That(choices[0].MoveSequence.Count(), Is.EqualTo(7));
+        Assert.That(legal.Count(move => move.MoveSequence.Count() == 7), Is.EqualTo(6));
+        Assert.That(choices.Count(move => move.MoveSequence.Count() == 7), Is.EqualTo(1));
 
         string Outcome(IEnumerable<Move> path)
         {

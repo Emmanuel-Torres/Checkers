@@ -178,9 +178,7 @@ public class Game
             source = destination;
         }
 
-        return LegalMoves.Any(move => move.MoveSequence.Take(steps.Length).SequenceEqual(steps))
-            ? "You must complete the capture sequence"
-            : "Invalid capture sequence";
+        return "Invalid capture sequence";
     }
 
     private IEnumerable<ValidMove> GetRegularMoves(string playerId, Location source, PieceState state)
@@ -213,7 +211,6 @@ public class Game
     {
         sequence ??= [];
         captured ??= [];
-        var canContinue = false;
 
         foreach (var destination in Destinations(playerId, currentSource, state, 2))
         {
@@ -224,14 +221,12 @@ public class Game
             if (destination != originalSource && _board[destination.row][destination.column] is not null)
                 continue;
 
-            canContinue = true;
             List<Move> path = [.. sequence, new Move(currentSource, destination)];
+            // The player may end the turn at any landing or keep jumping.
+            validMoves.Add(new ValidMove(destination, path.AsReadOnly()));
             // A regular piece keeps its forward direction until the turn ends, even at the king row.
             Traverse(playerId, originalSource, destination, state, validMoves, path, [.. captured, middle]);
         }
-
-        if (!canContinue && sequence.Count > 0)
-            validMoves.Add(new ValidMove(currentSource, sequence.AsReadOnly()));
     }
 
     private List<ValidMove> GenerateLegalMoves()
