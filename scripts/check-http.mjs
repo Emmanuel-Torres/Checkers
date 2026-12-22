@@ -36,7 +36,7 @@ for (const route of ["/", "/room"]) {
 
 // Follow Vite's emitted JS, CSS, fonts and images, including nested asset references.
 const paths = new Set([...home.matchAll(/(?:href|src)="([^"]+)"/g)].map(match => match[1]));
-for (const required of ["/manifest.json", "/favicon.ico"]) assert.ok(paths.has(required), required);
+for (const required of ["/manifest.json", "/favicon.ico", "/favicon.svg"]) assert.ok(paths.has(required), required);
 for (const extension of [".js", ".css"]) {
   assert.ok([...paths].some(path => path.endsWith(extension)), `Missing ${extension} entry`);
 }
