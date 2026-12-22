@@ -1,17 +1,24 @@
-## Project history
+# Checkers Online
 
-The idea and first iteration of this project goes all the way back to my junior year in college. Starting as a mobile application using Xamarin.Forms, the project quickly evolved into something more than just a "class final project." Rather than scrapping it after I was done with my class, I decided to keep improving it and make it my main personal project. Since its first iteration, the project has gone through 2 major redesigns that shifted it from a mobile app into a web application that is hosted online. Through this project I have been able to practice many of my skills as a Software Developer, and to learn new things along the way.
+[Play online](https://www.checkersonline.link/) with a friend. Create a private
+room, share the five-character code and start the game when your guest joins.
 
-## Project's Description
+The first visit after the server sleeps can take a little longer. If you see
+**Offline**, check your connection and select **Retry**. A disconnected player
+has 30 seconds to reclaim their seat while the same server is running.
 
-This project allows you to play checkers against another person in real time. You can try it yourself using the following url: [https://www.checkersonline.link](https://www.checkersonline.link).
+## How it works
 
-## Technologies
+One ASP.NET Core process serves the React build and the SignalR hub.
+[GitHub Actions](.github/workflows/deploy.yml) tests the root Docker image,
+publishes it to GHCR and deploys the verified digest to one Free Render
+instance on pushes to `main`. Deploys and restarts close in-memory rooms.
+See the [deployment guide](docs/release-plan.md) for verification, limits
+and recovery.
 
 ### Backend
 
-The ASP.NET Core API hosts SignalR at `/hubs/checkers`. Players create private
-rooms and share five-character codes. Automatic matchmaking is unavailable.
+The API hosts SignalR at `/hubs/checkers`.
 
 - [CheckersHub](src/checkers-api/Hubs/CheckersHub.cs) handles player commands.
 - [ICheckersHub](src/checkers-api/Hubs/ICheckersHub.cs) defines server callbacks.
@@ -50,6 +57,7 @@ Add `--filter TestCategory=SignalR` to run only the SignalR integration tests.
 They start their own API and require local loopback socket access.
 
 Run `npm test` and `npm run build` from the client directory for client tests and a production build.
+Run `npm audit` there to check dependencies against known advisories.
 With the development API running, `VITE_TEST_HUB=http://localhost:5000/hubs/checkers npm test`
 also runs the live SignalR contract test with two TypeScript clients.
 
@@ -126,3 +134,7 @@ client suite. A missing or skipped live contract fails verification.
 image_id=$(docker image inspect --format '{{.Id}}' checkers-online:local)
 bash scripts/verify-image.sh "$image_id"
 ```
+
+## Project history
+
+The idea and first iteration of this project goes all the way back to my junior year in college. Starting as a mobile application using Xamarin.Forms, the project quickly evolved into something more than just a "class final project." Rather than scrapping it after I was done with my class, I decided to keep improving it and make it my main personal project. Since its first iteration, the project has gone through 2 major redesigns that shifted it from a mobile app into a web application that is hosted online. Through this project I have been able to practice many of my skills as a Software Developer, and to learn new things along the way.
