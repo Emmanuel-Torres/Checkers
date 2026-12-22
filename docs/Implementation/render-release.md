@@ -1,8 +1,8 @@
 # Checkers Online release — implementation checklist
 
-**Status — Phase 7 implemented locally.** GitHub Actions deployed the Phase 6 GHCR
-image to one Free Render instance. The two-network check is pending.
-Public DNS cutover is pending. The prior VM release remains unverified.
+**Status — Phase 8 startup and recovery checks passed on Wi-Fi.** The existing
+client handled three independent cold starts. Real cellular play remains open.
+The public domain passed Phase 10. This checklist records the launch before cleanup.
 The [release plan](../release-plan.md) defines the architecture.
 
 ## Working through the checklist
@@ -520,12 +520,12 @@ Phase 6. Removing Nginx alone does not resolve it.
 
 ### Summary
 
-- [ ] **7.1 Apply the connection budget to the correct network.** One busy network cannot prevent
+- [x] **7.1 Apply the connection budget to the correct network.** One busy network cannot prevent
       players elsewhere from joining or resuming.
 
 ### Detailed implementation
 
-- [ ] **7.1 Apply the connection budget to the correct network.**
+- [x] **7.1 Apply the connection budget to the correct network.**
   - [x] **7.1.1** Document which proxy supplies the client address, which peers can be trusted and how
         many hops are expected. If this cannot be established safely, pause this phase and review an
         edge-enforced alternative before proceeding.
@@ -537,10 +537,10 @@ Phase 6. Removing Nginx alone does not resolve it.
 
 - [x] 7.1 — Add focused API cases for direct requests, the trusted proxy path and untrusted address
       headers. Run the API suite, including existing 429 and command-limit tests.
-- [ ] 7.1 — On the isolated service, use two independent networks. Confirm the first receives 429 at the
+- [x] 7.1 — On the isolated service, use two independent networks. Confirm the first receives 429 at the
       configured threshold while the second can join and resume. Verify existing play continues and the
       first network can connect again after the window resets.
-- [ ] 7.1 — Record the results in the audit. Keep the finding open if the live network checks are
+- [x] 7.1 — Record the results in the audit. Keep the finding open if the live network checks are
       inconclusive.
 
 **Proxy review · December 21, 2026** — The assigned host has two logical proxy stages
@@ -566,18 +566,41 @@ and the existing command and 429 tests. The client build, 18 offline tests, eigh
 deployment tests and the live local contract passed. The contract now disconnects
 the guest, observes the pause and resumes the same seat on a new WebSocket.
 
+**Hosted evidence · December 21, 2026** — [PR #15](https://github.com/Emmanuel-Torres/Checkers/pull/15)
+passed [client, API and container checks](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50889880631).
+[Main CI](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50890247180) at
+`54d59476e7a7c740d14ae3acbe1265a44e6a4c5d` tested the image before and after
+publication. Render reported `dep-dckokfss728c73b3jp00` live with this exact
+digest before and after the two-network check. The hosted HTTP and SignalR tests passed.
+
+```text
+ghcr.io/emmanuel-torres/checkers@sha256:2914828ad6555af63ac5ccff53f558e6b22eb5bfe45ddb72557a3fe832b4be57
+```
+
+| UTC | Observation on the assigned Render hostname |
+| --- | --- |
+| 20:28:32 | The Mac used two negotiated WebSockets and 58 more negotiations. Start 61 returned 429. The existing guest received the host's move. |
+| 20:28:48–51 | [GitHub-hosted runner](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50891921957/job/157090124973) joined, played, disconnected and resumed with the same board and seat on a fresh WebSocket. |
+| 20:28:56 and 20:29:14 | A separate negotiation and the script's final probe on the Mac both returned 429. |
+| 20:29:24 | A fresh WebSocket connected from the Mac after reset. |
+
+Earlier attempts lacked a second confirmed 429 after the runner finished.
+Only the interval above counts toward acceptance. Public DNS stayed unchanged.
+
 **Repeat the isolated check** — Keep the same deployment live throughout. Allow
 one idle minute for the first network. Install the client dependencies and run
 `node scripts/check-connection-limit.mjs https://checkers-online-iult.onrender.com`
-from the root. When start 61 receives 429, dispatch [Check hosted SignalR](../../.github/workflows/check-hosted.yml)
-on `main` from Actions. The read-only runner acts as the second network. Verify its
+from the root. Dispatch [Check hosted SignalR](../../.github/workflows/check-hosted.yml)
+on `main` from Actions as the script approaches start 61. Allow for runner startup
+and the existing fixed window, which can reset mid-test. The read-only runner
+acts as the second network. Verify its
 join, play and resume step falls between the two timestamped 429s. Confirm the
 first game's move arrived and a new WebSocket connected after reset. If the times
 do not overlap, repeat after another idle minute. Keep the threshold check manual.
 
 ### Completion criteria
 
-- [ ] **7.1** — The hosted evidence demonstrates independent budgets. Keep public DNS unchanged until
+- [x] **7.1** — The hosted evidence demonstrates independent budgets. Keep public DNS unchanged until
       this passes. Record the results and stop for review.
 
 ## Phase 8 — Handle a sleeping service
@@ -593,130 +616,122 @@ behavior. Preserve the 30-second seat reservation and protection against stale u
 ### Detailed implementation
 
 - [ ] **8.1 Make startup and retry understandable.**
-  - [ ] **8.1.1** Document the difference between a cold page request, starting Play from an open tab
+  - [x] **8.1.1** Document the difference between a cold page request, starting Play from an open tab
         and reconnecting to an existing room. Render controls the initial response until React loads.
-  - [ ] **8.1.2** Use the existing [room hook](../../src/checkers-client/src/hooks/useRoom.ts) and
+  - [x] **8.1.2** Use the existing [room hook](../../src/checkers-client/src/hooks/useRoom.ts) and
         [room screens](../../src/checkers-client/src/views/Room/RoomView.tsx) for connecting, offline, Retry
         and expired sessions. If the hosted behavior meets these outcomes, retain the current
         implementation.
-  - [ ] **8.1.3** Where the observed flow falls short, limit changes to the affected startup or retry
+  - [x] **8.1.3** Where the observed flow falls short, limit changes to the affected startup or retry
         path. Keep retries bounded and cancel obsolete attempts. Never replay a move or restore a closed
         seat.
 
+**What the player sees** — On [Render Free](https://render.com/docs/free#spinning-down-on-idle),
+15 minutes without inbound requests or WebSocket messages can put the instance to sleep.
+
+| Entry point | What controls the wait | Expected result |
+| --- | --- | --- |
+| Cold visit to `/` | Render handles the first request before the client loads. Home opens without a hub connection. | The player selects Play and reaches the form. |
+| Cold visit to `/room` | Render handles the first request. React starts SignalR when the room screen mounts. | A fresh tab opens the form directly after connecting. |
+| Play from an idle home tab | React is already running. Navigation starts a hub negotiation that can wake the service. | Connecting leads to the form or Offline with Retry. |
+| Existing seat | The client reconnects and requests the current session from the server. | A surviving process can restore the seat within 30 seconds. Expiry or a new process leads to Room closed and a way back to the form. |
+
 ### Validation and test coverage
 
-- [ ] 8.1 — Measure a cold visit to `/`, a separate cold visit to `/room` and Play from a tab opened
+- [x] 8.1 — Measure a cold visit to `/`, a separate cold visit to `/room` and Play from a tab opened
       before sleep. Record the time to a usable form, including any provider loading screen. Exercise a
       failed start followed by Retry.
-- [ ] 8.1 — Repeat the two-player game on Wi-Fi and cellular. Contrast a brief connection loss with a
+- [x] 8.1 — Repeat the two-player game on Wi-Fi. Contrast a brief connection loss with a
       process restart. Verify a single live seat after recovery and a clear exit after room loss.
-- [ ] 8.1 — For client changes run the client checks and relevant recovery cases. For layout changes
+- [ ] 8.1 — Repeat the game on real cellular data. Deferred by agreement. A simulated
+      interruption on Wi-Fi does not establish cellular behavior.
+- [x] 8.1 — For client changes run the client checks and relevant recovery cases. For layout changes
       check 320 × 568, 390 × 844 and a wider viewport.
+
+**Cold starts · December 21, 2026** — Tested the [assigned hostname](https://checkers-online-iult.onrender.com)
+on Wi-Fi using isolated Chromium 151 clients on macOS. Render's runtime logs
+confirmed a separate shutdown before each measurement. The [Phase 7 deployment](#phase-7--keep-connection-limits-independent)
+`dep-dckokfss728c73b3jp00` at `54d59476e7a7c740d14ae3acbe1265a44e6a4c5d`
+stayed live with the same digest.
+
+| Path | Shutdown UTC | Browser observation | Time to usable form |
+| --- | --- | --- | ---: |
+| Fresh `/` then Play | 20:44:24 | Render loading page at 0.50 s, Home at 13.56 s, Play at 13.63 s | 14.91 s |
+| Play from Home left open before sleep | 21:01:36 | Connecting at 0.12 s, negotiation succeeded at 12.55 s | 13.54 s |
+| Fresh `/room` | 21:17:36 | Render loading page at 0.62 s, Connecting at 13.93 s | 15.22 s |
+
+Time starts at navigation or the idle Play click and includes typing into the
+name field and switching to Create. Each row is one observation at 390 × 844.
+On both fresh visits, Render served a temporary HTTP 503 loading document and
+then loaded the application with HTTP 200 automatically. All three paths opened
+a WebSocket and reached the form without Retry. To repeat, close all room tabs
+and wait for a fresh shutdown in Render's logs before each path. For idle Play,
+leave Home open through shutdown. Probing the app for readiness would wake it.
+
+**Decision** — Keep the existing client. Render controls the loading page on
+fresh visits. Once React is running, the room screen shows progress,
+offers Retry after bounded attempts and handles lost seats. No startup, retry,
+seat reservation or stale-update behavior needed changing.
+
+**Recovery checks**
+
+- **Hosted Wi-Fi** — Blocking the initial negotiation in the browser produced
+  Offline after four attempts, 7.36 seconds from navigation. Once unblocked,
+  Retry reached the form in 1.34 seconds. In a game, interrupting the guest's
+  WebSocket paused the host. The guest reconnected with the same position and
+  took the next turn. Reloading and then replacing the guest tab returned the
+  old tab to the form with its recovery token cleared. The replacement retained
+  the seat. Both clients finished a 28-turn game, played one rematch turn and
+  left with storage clear. The clients sent exactly 29 move commands.
+- **Local Release build** — Navigating back canceled a scheduled retry. Keeping
+  one guest offline beyond 30 seconds closed the room. Retry could not reclaim
+  the seat. In a separate game, terminating Kestrel and restarting on the same
+  port while both players were seated produced Room closed on both clients.
+  No move was replayed. Both could exit, reload and use the form without a saved
+  seat. The restart test ran locally so it would not disrupt hosted games.
+- **Regression checks** — `npm run build`, `npm test` (18 offline), the live
+  local contract (19 total), the Release API build and all 157 API tests passed.
+  Connecting, Offline, Reconnecting and Room closed fit 320 × 568, 390 × 844
+  and 1280 × 800 in the browser tests.
 
 ### Completion criteria
 
 - [ ] **8.1** — Every startup path reaches a usable form or an actionable recovery screen. Record
       the observed times and whether any client change was needed. Stop for review.
 
-## Phase 9 — Prepare a reversible release
+All three startup paths passed. Keep 8.1 open for the deferred real cellular game.
+Repeat the Wi-Fi recovery sequence on cellular and record the result before sign-off.
 
-Use the working service from Phases 6–8. Keep the current public records in place.
+## Phase 9 — Skipped by decision
 
-### Summary
+The release owner waived version rollback for this project. Use a tested fix
+through the normal release workflow if the application needs correction.
+Keep the ability to pause deployments and review in-flight work.
 
-- [ ] **9.1 Write the cutover and recovery instructions.** The release owner can recover from a failed
-      first launch or a later bad deployment.
+## Phase 10 — Public launch verified
 
-### Detailed implementation
+On December 22, 2026 the owner configured both domains while automatic
+deployments were paused. Cloudflare showed two proxied A records targeting
+Render. The Render dashboard verified both names and reported both certificates
+issued. No paid changes or player announcements were requested.
 
-- [ ] **9.1 Write the cutover and recovery instructions.**
-  - [ ] **9.1.1** Record the commit, GHCR digest and Render deploy ID for the candidate and a
-        known-good fallback. Record current DNS targets, TTLs and prior hosting status. Store private
-        account details outside the repository.
-  - [ ] **9.1.2** Write separate recovery steps for first cutover and later releases. Restore DNS only
-        to an operational prior host. If the VM is gone, establish a working Render fallback before
-        changing DNS.
-  - [ ] **9.1.3** Document how to pause the Actions deploy job, check for in-flight deployments and
-        redeploy the recorded fallback digest directly from GHCR. Resume releases only when stale
-        jobs and the failed revision can no longer replace the fallback.
-  - [ ] **9.1.4** Set rollback triggers for failed HTTPS, missing client assets, repeated negotiation
-        failures or an unplayable match. Include a quiet window, observation period, player notice,
-        tab reload guidance and loss of in-memory games.
-
-### Validation and test coverage
-
-- [ ] 9.1 — Rehearse rollback and restoration at the service address. Verify Render can still pull both
-      digests anonymously. Record the actual digest and deploy ID after each switch.
-      Run health, static file, WebSocket and two-player checks on both versions.
-- [ ] 9.1 — Review free-tier limits, DNS access, the actual fallback target and the evidence for Phases
-      6–8. Keep the domain unchanged if any release blocker or fallback remains unresolved.
-
-### Completion criteria
-
-- [ ] **9.1** — The recovery path is usable before the public switch. Record the candidate, evidence
-      and rollback instructions. Stop for cutover review.
-
-## Phase 10 — Switch the public domain
-
-Requires the reviewed Phase 9 release window and a decision to go live. Preserve any working prior
-deployment.
-
-### Summary
-
-- [ ] **10.1 Route players to the new service.** Players reach Checkers Online at the existing secure
-      address.
-
-### Detailed implementation
-
-- [ ] **10.1 Route players to the new service.**
-  - [ ] **10.1.1** Use the reviewed window and give players the planned interruption notice. Pause
-        automated deploys and keep the reviewed digest live during the switch.
-  - [ ] **10.1.2** Add `www.checkersonline.link` to the Render service. Apply only the assigned DNS
-        changes for the site, enable managed TLS and redirect the apex domain to `www`.
-  - [ ] **10.1.3** Record the new targets, live digest and release time. Follow Phase 9 if health,
-        TLS, assets or two-player play fail. Resume deployment only after resolving the release
-        decision and reconciling any commits that arrived during the pause.
-
-### Validation and test coverage
-
-- [ ] 10.1 — Verify HTTPS, the apex redirect, `/healthz`, both browser routes and all referenced files
-      on the public domain. Check the actual WebSocket upgrade.
-- [ ] 10.1 — Repeat the two-player game across desktop and mobile. Review failed negotiations,
-      unexpected 429s and disconnects during the agreed observation window. Record the decision to
-      retain or roll back the release.
-
-### Completion criteria
-
-- [ ] **10.1** — The public game works on both networks throughout the observation window. A rollback
-      leaves this phase pending. Record the results and stop for review.
+- [x] Verify TLS through Cloudflare and directly at Render. The root redirects
+      to `www.checkersonline.link` with HTTP 301 and preserves `/room`.
+- [x] Check both app routes, health, ten referenced assets, caching, missing
+      files, successful negotiation and the HTTP 101 WebSocket upgrade.
+- [x] Play 28 turns, reconnect, replace a tab, play a rematch turn and leave
+      with desktop and mobile-emulated Chromium clients. Real cellular play
+      remains deferred under Phase 8.
+- [x] From 02:39:31 to 02:54:33 UTC, a separate game completed 11 turns
+      and ten health checks without any unexpected reconnects or HTTP 429s.
+      The public HTTP and SignalR checks passed again after observation.
+- [x] Retain the release and restore `RENDER_DEPLOYS_ENABLED=true` after confirming
+      the Phase 7 main revision and deployment were unchanged. The public
+      launch used `dep-dckokfss728c73b3jp00` and the Phase 7 digest.
 
 ## Phase 11 — Retire the old deployment path
 
-Begin only after the public release is stable and a usable Render rollback remains available. External
-VM, account and runner deletion are outside this checklist.
-
-### Summary
-
-- [ ] **11.1 Remove obsolete deployment files.** The repository describes and builds the release that
-      players use.
-
-### Detailed implementation
-
-- [ ] **11.1 Remove obsolete deployment files.**
-  - [ ] **11.1.1** Remove the superseded `docker-compose.yml`, both `default.conf` files and per-project
-        Dockerfiles once no active workflow depends on them. Preserve the root image and Vite proxy.
-  - [ ] **11.1.2** Update the README and [release plan](../release-plan.md) with the delivered
-        deployment, local commands, free-tier constraints and recovery instructions. Preserve the final
-        evidence with the release record.
-
-### Validation and test coverage
-
-- [ ] 11.1 — Check for stale references and review the removal diff. Run the client, API and image
-      checks from a clean checkout. Confirm both local development commands still work.
-- [ ] 11.1 — Confirm Actions builds only the root image and Render pulls the tested GHCR digest.
-      Recheck the live service after any resulting deploy. Keep the rollback digest available.
-
-### Completion criteria
-
-- [ ] **11.1** — The release and rollback no longer depend on the old stack. Record the results and
-      stop for final review. Once accepted, retire this checklist and its link from the release plan.
+Remove the VM stack and duplicate documents before deploying the cleanup.
+Keep the root image, Vite proxy, project guidance, local development commands
+and release evidence. Verify the cleaned checkout and its automatic rollout.
+External resources and registry images remain outside this cleanup.

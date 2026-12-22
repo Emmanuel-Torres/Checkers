@@ -169,20 +169,21 @@ If the protected set cannot be established, leave all versions in place.
   Kestrel bind to `0.0.0.0` on Render's `PORT` at runtime.
   Set [HTTP health checks](https://render.com/docs/health-checks) to `/healthz`.
   Test the assigned `onrender.com` address first.
-- **Release blocker** — Verify the [connection budget](core-release-audit.md#2-high--the-deployment-shares-a-connection-budget-across-players).
+- **Verified on Render** — The [connection budget](core-release-audit.md#2-resolved-on-render--shared-connection-budget)
+  passed the two-network test.
   [Phase 7](Implementation/render-release.md#phase-7--keep-connection-limits-independent)
   trusts Cloudflare's single client address only on the reviewed Free service.
   Disable that trust before switching plans or adding another ingress path.
-  Verify with two independent networks
-  that one hitting the 60-start limit receives HTTP 429 while the other
-  can still join and reconnect.
+  Repeat the two-network check after any such change.
 - Test [WebSockets](https://render.com/docs/websocket) over HTTPS with two
   browsers. Create, join, play, interrupt a connection, resume within 30
   seconds, finish, rematch and leave. Repeat with a phone on cellular data.
-- Exercise a cold visit to both `/` and `/room`. [Render Free](https://render.com/docs/free)
+- [Phase 8](Implementation/render-release.md#phase-8--handle-a-sleeping-service)
+  verified cold visits to `/` and `/room`, Play from an idle tab and Retry after
+  a failed connection on Wi-Fi. The three startup paths took 13.54–15.22 seconds
+  to reach a usable form in these tests. [Render Free](https://render.com/docs/free)
   sleeps after 15 minutes without inbound HTTP requests or WebSocket messages.
-  Waking can take about a minute. Verify the loading experience and Retry
-  behavior, including an already-open home tab whose next request is Play.
+  Allow for longer wake times. Real cellular recovery still needs verification.
 - Check the workspace's 750 monthly free instance hours, outbound bandwidth
   and any other metered usage. Confirm billing settings before launch. Free instances
   may restart at any time. The 30-second reconnect grace period only works
@@ -219,4 +220,5 @@ The [first Render release](https://checkers-online-iult.onrender.com) passed HTT
 WebSocket and two-player Safari checks. [GitHub Actions](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50886324750)
 then deployed the next verified GHCR digest to the same Free instance and confirmed
 its live identity and hosted behavior. The [Phase 6 evidence](Implementation/render-release.md#phase-6--deploy-the-verified-ghcr-image-from-github-actions)
-records both digests. Proxy trust verification and public DNS cutover remain pending.
+records both digests. [Phase 7](Implementation/render-release.md#phase-7--keep-connection-limits-independent)
+verified independent connection budgets on the assigned hostname. Public DNS cutover remains pending.

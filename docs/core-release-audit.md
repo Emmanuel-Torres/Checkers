@@ -4,9 +4,9 @@ Reviewed December 18, 2026 at `4b51cf0`, including the uncommitted room and
 leave-flow changes. The target is private two-player rooms on one in-memory
 API instance, as described in the [previous audit](signalr-audit.md).
 
-**Start release planning.** Recovery ordering is fixed and verified locally.
-Revisit the connection limit when choosing the deployment architecture and
-verify it through the production proxies before public rollout.
+**Both high-priority findings are resolved for the Render release.** Recovery
+ordering passed local tests and the hosted connection check passed across two
+networks. Public DNS cutover remains a separate release step.
 
 ## 1. Resolved · A late session snapshot could leave both players waiting
 
@@ -45,13 +45,13 @@ Neither case required another refresh. Seven [regression cases](../src/checkers-
 cover reconciliation. The production client build, 19 client tests including
 the live contract, and 136 backend tests passed.
 
-## 2. High · The deployment shares a connection budget across players
+## 2. Resolved on Render · Shared connection budget
 
 The original VM path is [SWAG](../default.conf#L16) to
 [client Nginx](../src/checkers-client/default.conf#L18) to
-[Kestrel](../src/checkers-api/Program.cs#L19). The API keys its 60 starts per
-minute on the immediate peer address. No forwarded-address processing runs
-before the limiter. With the supplied Compose configuration, players behind
+[Kestrel](../src/checkers-api/Program.cs). Under that topology the API keys
+its 60 starts per minute on the immediate peer address. With the supplied
+Compose configuration, players behind
 the same Nginx peer share that allowance. New sessions and reconnects can
 receive HTTP 429 together, potentially outlasting the 30-second recovery
 window. Existing game moves do not consume this budget.
@@ -63,10 +63,13 @@ peer. Direct connections ignore forwarding headers. IPv4 and its IPv6-mapped
 form share a budget. Players sharing a public address still share 60 starts
 per minute. The existing 40 commands per five seconds remain per connection.
 
-**Open until hosted verification** — Local Kestrel tests accepted 60 starts,
-rejected the next with 429 and admitted another simulated address. Verify a
-second network can join and resume while the first receives 429, an existing
-game continues and new connections recover after the window resets.
+**Verified on Render** — Local Kestrel tests accepted 60 starts, rejected the
+next with 429 and admitted another simulated address. On `54d5947`, the Mac
+received 429 on start 61 at 20:28:32 UTC and the existing guest received a move.
+An independent [GitHub runner](https://github.com/Emmanuel-Torres/Checkers/actions/runs/50891921957/job/157090124973)
+joined, played and resumed over a new WebSocket at 20:28:48–51. The Mac still
+received 429 at 20:28:56 and 20:29:14, then connected again at 20:29:24.
+Reassess before a plan or ingress change. The original VM path remains unverified.
 
 ## Release checklist
 
